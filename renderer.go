@@ -19,6 +19,7 @@ const (
 	ansiRed    = "\x1b[31m"
 	ansiGreen  = "\x1b[32m"
 	ansiYellow = "\x1b[33m"
+	ansiOrange = "\x1b[38;5;208m"
 	ansiPurple = "\x1b[35m"
 	ansiBold   = "\x1b[1m"
 	ansiReset  = "\x1b[0m"
@@ -455,7 +456,9 @@ func attemptColor(attempt Attempt) string {
 		return ansiRed
 	}
 	if attempt.Slow {
-		// ANSI has no portable orange; standard yellow is the closest basic color.
+		if attempt.ExtraSlow {
+			return ansiOrange
+		}
 		return ansiYellow
 	}
 	return ansiGreen

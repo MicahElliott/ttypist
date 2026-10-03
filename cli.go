@@ -44,6 +44,8 @@ func defaultCLIOptions() cliOptions {
 		seed:           time.Now().UnixNano(),
 		slowPerRuneMS:  150,
 		penaltySeconds: 1,
+		minWPM:         50,
+		minAccuracy:    92,
 	}
 }
 

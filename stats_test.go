@@ -46,10 +46,10 @@ func TestBuildStatsReportShowsRecentSessionsAndHardestWords(t *testing.T) {
 func TestBuildStatsReportIncludesSlowWordDelays(t *testing.T) {
 	report := BuildStatsReport([]SessionRecord{{Attempts: []Attempt{
 		{Target: "slow", Correct: true, Slow: true},
-		{Target: "wrong", Correct: false, Slow: true},
+		{Target: "wrong", Correct: false, Slow: true, ExtraSlow: true},
 	}}}, 10, 10)
 	want := []HardestWord{
-		{Target: "wrong", Misses: 1, Delays: 1},
+		{Target: "wrong", Misses: 1, Delays: 1, ExtraDelays: 1},
 		{Target: "slow", Delays: 1},
 	}
 	if len(report.Hardest) != len(want) {
@@ -127,6 +127,9 @@ func TestPrintStatsLabelsSlowWordsAsDelays(t *testing.T) {
 	}
 	if got := hardestWordColor(HardestWord{Misses: 1, Delays: 1}); got != ansiPurple {
 		t.Fatalf("wrong and slow stats color = %q, want purple", got)
+	}
+	if got := hardestWordColor(HardestWord{Delays: 1, ExtraDelays: 1}); got != ansiOrange {
+		t.Fatalf("extra slow stats color = %q, want orange", got)
 	}
 }
 

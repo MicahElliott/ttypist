@@ -144,6 +144,13 @@ func TestDefaultCLISeedIsRandomized(t *testing.T) {
 	}
 }
 
+func TestDefaultCLIThresholdsMatchZyping(t *testing.T) {
+	options := defaultCLIOptions()
+	if options.minWPM != 50 || options.minAccuracy != 92 {
+		t.Fatalf("default thresholds = %.1f WPM, %.1f%% accuracy; want 50 and 92", options.minWPM, options.minAccuracy)
+	}
+}
+
 func TestResolveTargetsLoadsPlainInputAndDictionaryFiles(t *testing.T) {
 	directory := t.TempDir()
 	inputPath := directory + "/input.txt"

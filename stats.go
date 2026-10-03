@@ -17,9 +17,10 @@ const (
 )
 
 type HardestWord struct {
-	Target string
-	Misses int
-	Delays int
+	Target      string
+	Misses      int
+	Delays      int
+	ExtraDelays int
 }
 
 type StatsReport struct {
@@ -42,6 +43,7 @@ func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) S
 
 	misses := make(map[string]int)
 	delays := make(map[string]int)
+	extraDelays := make(map[string]int)
 	for _, record := range records {
 		for _, attempt := range record.Attempts {
 			if !attempt.Correct {
@@ -49,6 +51,9 @@ func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) S
 			}
 			if attempt.Slow {
 				delays[attempt.Target]++
+			}
+			if attempt.ExtraSlow {
+				extraDelays[attempt.Target]++
 			}
 		}
 	}
@@ -61,7 +66,12 @@ func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) S
 	}
 	hardest := make([]HardestWord, 0, len(words))
 	for target := range words {
-		hardest = append(hardest, HardestWord{Target: target, Misses: misses[target], Delays: delays[target]})
+		hardest = append(hardest, HardestWord{
+			Target:      target,
+			Misses:      misses[target],
+			Delays:      delays[target],
+			ExtraDelays: extraDelays[target],
+		})
 	}
 	sort.Slice(hardest, func(i, j int) bool {
 		iScore := hardest[i].Misses + hardest[i].Delays
@@ -117,6 +127,9 @@ func printStats(out io.Writer, report StatsReport) {
 		if word.Delays > 0 {
 			details = append(details, fmt.Sprintf("%d delays", word.Delays))
 		}
+		if word.ExtraDelays > 0 {
+			details = append(details, fmt.Sprintf("%d extra slow", word.ExtraDelays))
+		}
 		fmt.Fprintf(out, "%s  %-20s %s%s\r\n", hardestWordColor(word), word.Target, strings.Join(details, ", "), ansiReset)
 	}
 }
@@ -127,6 +140,9 @@ func hardestWordColor(word HardestWord) string {
 	}
 	if word.Misses > 0 {
 		return ansiRed
+	}
+	if word.ExtraDelays > 0 {
+		return ansiOrange
 	}
 	return ansiYellow
 }

@@ -60,11 +60,16 @@ func (c TimingConfig) slowThreshold(target string) time.Duration {
 	return time.Duration(runes) * perRune
 }
 
+func (c TimingConfig) extraSlowThreshold(target string) time.Duration {
+	return 2 * c.slowThreshold(target)
+}
+
 type Attempt struct {
 	Target    string
 	Entered   string
 	Correct   bool
 	Slow      bool
+	ExtraSlow bool
 	Duration  time.Duration
 	TargetIdx int
 }
@@ -139,6 +144,7 @@ func (s *Session) commit(now time.Time) {
 		Entered:   entered,
 		Correct:   entered == target,
 		Slow:      duration > s.config.slowThreshold(target),
+		ExtraSlow: duration >= s.config.extraSlowThreshold(target),
 		Duration:  duration,
 		TargetIdx: s.focus,
 	})

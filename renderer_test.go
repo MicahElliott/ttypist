@@ -172,7 +172,7 @@ func TestPrintSessionSummaryKeepsMissesAtColumnZero(t *testing.T) {
 func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 	base := time.Unix(0, 0)
 	config := DefaultTimingConfig()
-	config.SlowPerRune = time.Millisecond
+	config.SlowPerRune = 50 * time.Millisecond
 	session := NewSession([]string{"same", "which"}, config)
 	for _, r := range "same" {
 		if err := session.Apply(RuneInput(r), base.Add(100*time.Millisecond)); err != nil {
@@ -187,13 +187,13 @@ func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := session.Apply(Input{Kind: InputSpace}, base.Add(620*time.Millisecond)); err != nil {
+	if err := session.Apply(Input{Kind: InputSpace}, base.Add(920*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "Slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.22)\x1b[0m\r\n"; !strings.Contains(got, want) {
+	if got, want := output.String(), "Slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.52)\x1b[0m\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("summary slow words = %q, want substring %q", got, want)
 	}
 	if !strings.Contains(output.String(), "Missed:\r\n\x1b[35mwho\x1b[0m -> which\r\n\r\nSlow:\r\n") {
@@ -225,6 +225,9 @@ func TestAttemptColorsDistinguishSlowAndWrong(t *testing.T) {
 	if got := attemptColor(Attempt{Correct: false, Slow: true}); got != ansiPurple {
 		t.Fatalf("wrong and slow color = %q, want purple", got)
 	}
+	if got := attemptColor(Attempt{Correct: true, Slow: true, ExtraSlow: true}); got != ansiOrange {
+		t.Fatalf("extra slow color = %q, want orange", got)
+	}
 }
 
 func TestSummaryMetricColorsUseConfiguredThresholds(t *testing.T) {
@@ -239,6 +242,39 @@ func TestSummaryMetricColorsUseConfiguredThresholds(t *testing.T) {
 	}
 	if got, want := formatThresholdMetric(61.8, 0, "%.1f"), "61.8"; got != want {
 		t.Fatalf("unconfigured threshold color = %q, want %q", got, want)
+	}
+}
+
+func TestSessionSummaryColorsWPMAndAccuracyLines(t *testing.T) {
+	base := time.Unix(0, 0)
+	config := DefaultTimingConfig()
+	config.SlowPerRune = 10 * time.Second
+	session := NewSession([]string{"one", "two"}, config)
+	for _, event := range []struct {
+		word   string
+		finish time.Duration
+	}{
+		{word: "one", finish: 2 * time.Second},
+		{word: "bad", finish: 4 * time.Second},
+	} {
+		for _, r := range event.word {
+			if err := session.Apply(RuneInput(r), base.Add(event.finish-time.Second)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := session.Apply(Input{Kind: InputSpace}, base.Add(event.finish)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var output bytes.Buffer
+	printSessionSummaryWithThresholds(&output, session, 1, 75)
+	text := output.String()
+	if !strings.Contains(text, "WPM: "+ansiGreen) || !strings.Contains(text, ansiGreen+"21.0"+ansiReset) {
+		t.Fatalf("summary WPM = %q, want green metric", text)
+	}
+	if !strings.Contains(text, "Acc: "+ansiRed+"50%"+ansiReset) {
+		t.Fatalf("summary accuracy = %q, want red metric", text)
 	}
 }
 

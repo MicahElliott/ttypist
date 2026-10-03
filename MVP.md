@@ -70,6 +70,9 @@ should also support a target-WPM setting that derives the threshold from the
 target word length. The selected threshold and timing mode belong in the saved
 session metadata.
 
+A word at least twice over its slow-word threshold is extra slow and is shown
+in orange. Other slow words are yellow; incorrect slow words are purple.
+
 Session metrics are:
 
 - elapsed session time;
@@ -127,6 +130,9 @@ Post-session practice can include randomized four-rune fragments for review
 words when `--practice-chunks` or `TTYP_PRACTICE_CHUNKS` is enabled. It is off
 by default.
 
+The default completion targets are 50 WPM and 92% accuracy, matching the
+original zyping workflow; `--min-wpm` and `--min-accuracy` can override them.
+
 The default word list is the existing `10k-3.num` data file embedded in the
 binary. A custom dictionary or input source can override it. Editing the
 default word list is outside this MVP.
@@ -160,7 +166,9 @@ Acc: 94% (47/50)
 ```
 
 When timing crosses the configured slow-word threshold, the summary also
-shows a yellow `Slow` section with each affected word and its elapsed seconds.
+shows a `Slow` section with each affected word and its elapsed seconds. Extra
+slow words are orange, ordinary slow words are yellow, and incorrect slow
+words are purple.
 Incorrect words use `target/entered` in that section; correct words use the
 target text. Slow correct words remain visibly distinct from incorrect words
 while typing.

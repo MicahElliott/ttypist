@@ -160,6 +160,34 @@ func TestTargetWPMOverridesPerRuneThreshold(t *testing.T) {
 	}
 }
 
+func TestExtraSlowStartsAtTwiceTheSlowThreshold(t *testing.T) {
+	config := DefaultTimingConfig()
+	config.SlowPerRune = 100 * time.Millisecond
+	session := NewSession([]string{"word"}, config)
+	base := time.Unix(0, 0)
+	if err := session.Apply(RuneInput('w'), base.Add(time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Apply(Input{Kind: InputSpace}, base.Add(800*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	attempt := session.Attempts()[0]
+	if !attempt.Slow || attempt.ExtraSlow {
+		t.Fatalf("attempt at 800ms = %+v, want slow but not extra slow", attempt)
+	}
+
+	session = NewSession([]string{"word"}, config)
+	if err := session.Apply(RuneInput('w'), base.Add(time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Apply(Input{Kind: InputSpace}, base.Add(801*time.Millisecond+time.Nanosecond)); err != nil {
+		t.Fatal(err)
+	}
+	if !session.Attempts()[0].ExtraSlow {
+		t.Fatalf("attempt at twice threshold = %+v, want extra slow", session.Attempts()[0])
+	}
+}
+
 func TestDefaultTimingUsesTighterSlowThreshold(t *testing.T) {
 	if got, want := DefaultTimingConfig().SlowPerRune, 150*time.Millisecond; got != want {
 		t.Fatalf("default slow threshold = %s, want %s", got, want)
