@@ -2,57 +2,50 @@
 
 ## Goal
 
-Continue the ttypist CLI work and add Twelve-Factor-friendly environment and
-optional structured configuration file support while keeping `urfave/cli` as
-the command parser and source of truth.
+Build out the ttypist MVP from `design.md` and establish a repeatable,
+testable workflow for future sessions.
 
 ## Completed work
 
-- Replaced the standard library flag parser with `urfave/cli` v3.
-- Added the explicit `run` command while preserving shorthand invocation.
-- Added zsh completion and generated man-page commands.
-- Added `TTYP_*` environment sources for all CLI settings.
-- Added `--config` and `TTYP_CONFIG` for optional JSON, YAML, and TOML files.
-- Defined precedence as explicit CLI flags, environment variables, selected
-  config file, then built-in defaults.
-- Added validation for missing, malformed, and unsupported config files.
-- Added parser tests for precedence, all supported formats, invalid files,
-  environment help hints, completion, and man-page generation.
-- Documented the configuration behavior in `MVP.md`.
-
-## Files changed
-
-- `cli.go`
-- `cli_test.go`
-- `go.mod`
-- `go.sum`
-- `MVP.md`
+- Built the Go session engine with per-word timing, correction handling,
+  correctness, slow-word feedback, metrics, and deterministic selection.
+- Built the terminal renderer with static paragraph alignment, append-only
+  input lines, UTF-8 input, Backspace, `Ctrl-W`, ignored Return, `Ctrl-C`, and
+  raw-mode restoration.
+- Added the embedded dictionary, CLI commands and flags, environment/config
+  sources, persistence, untimed missed-word practice, and `stats` reporting.
+- Added `Makefile`, `.gitignore`, project `AGENTS.md`, and the MVP acceptance
+  contract and implementation checklist.
+- Fixed raw-mode line endings so appended prompts and summaries remain aligned.
 
 ## Decisions
 
-- Do not add `cleanenv`; `urfave/cli` value sources and `urfave/cli-altsrc`
-  provide the needed integration without a second configuration model.
-- Use `TTYP_`-prefixed variables and require an explicit config path instead of
-  silently searching the current directory.
-- Match flat config keys to flag names, such as `nwords` and `target-wpm`.
+- Treat the target text as one logical word sequence and precompute paragraph
+  breaks before typing begins.
+- Keep completed input lines in scrollback and redraw only the active line.
+- Count correction time in word timing; target-WPM timing overrides the default
+  per-rune threshold.
+- Keep the MVP single-user and local; defer adaptive courses and activity
+  wrappers until after the release gate.
 
 ## Verification
 
 - `make check` passed: formatting check, tests, and vet.
-- `make man` passed.
-- `make completion-zsh` passed.
-- A PTY session using `TTYP_SEED=123 ./ttypist one` completed successfully.
-- Environment validation and missing-config error paths returned the expected
-  exit status.
+- `make build` passed.
+- Interactive PTY sessions completed normal typing and interrupted sessions,
+  including prompt advancement and aligned summaries.
+- CLI configuration, completion, man-page generation, persistence, practice,
+  and stats checks passed in the preceding implementation sessions.
 
 ## Known problems and next step
 
-No known problems remain from this session. The next unchecked MVP item is the
-`stats` command for recent sessions and hardest words.
+The remaining unchecked MVP items are PTY coverage as a committed automated
+test and a final release-gate review/documentation pass. The next session
+should inspect the current checklist before changing scope.
 
 ## Git state
 
 - Branch: `main`
-- HEAD: `3c1efcd feat(cli): add environment and config file sources`
-- The branch is two commits ahead of `origin/main`.
-- This session record is intentionally untracked until the user stages it.
+- HEAD before this handoff update: `f32f711 feat(stats): add recent session and hardest word reporting`
+- The worktree was clean before this handoff update.
+- This updated session record is uncommitted for the user to review and stage.
