@@ -17,20 +17,21 @@ func TestParseCLIArgsSupportsRunConfiguration(t *testing.T) {
 		"run", "--nwords", "7", "--pool", "3-9", "--pattern", "^[a-z]+$",
 		"--seed", "1234", "--slow-ms-per-rune", "300",
 		"--target-wpm", "50", "--penalty-seconds", "2", "--min-wpm", "40",
-		"--min-accuracy", "92", "one", "two",
+		"--min-accuracy", "92", "--no-practice-chunks", "one", "two",
 	}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflectCLIOptions(options, cliOptions{
-		nwords:         7,
-		pool:           "3-9",
-		seed:           1234,
-		slowPerRuneMS:  300,
-		targetWPM:      50,
-		penaltySeconds: 2,
-		minWPM:         40,
-		minAccuracy:    92,
+		nwords:           7,
+		pool:             "3-9",
+		seed:             1234,
+		slowPerRuneMS:    300,
+		targetWPM:        50,
+		penaltySeconds:   2,
+		minWPM:           40,
+		minAccuracy:      92,
+		noPracticeChunks: true,
 	}) {
 		t.Fatalf("options = %+v", options)
 	}
@@ -207,7 +208,8 @@ func reflectCLIOptions(got, want cliOptions) bool {
 	return got.nwords == want.nwords && got.pool == want.pool && got.seed == want.seed &&
 		got.slowPerRuneMS == want.slowPerRuneMS &&
 		got.targetWPM == want.targetWPM && got.penaltySeconds == want.penaltySeconds &&
-		got.minWPM == want.minWPM && got.minAccuracy == want.minAccuracy
+		got.minWPM == want.minWPM && got.minAccuracy == want.minAccuracy &&
+		got.noPracticeChunks == want.noPracticeChunks
 }
 
 func clearCLIEnv(t *testing.T) {
@@ -215,7 +217,7 @@ func clearCLIEnv(t *testing.T) {
 	for _, name := range []string{
 		"TTYP_CONFIG", "TTYP_NWORDS", "TTYP_POOL", "TTYP_PATTERN", "TTYP_DICT", "TTYP_INPUT",
 		"TTYP_SEED", "TTYP_SLOW_MS_PER_RUNE", "TTYP_TARGET_WPM", "TTYP_PENALTY_SECONDS",
-		"TTYP_MIN_WPM", "TTYP_MIN_ACCURACY",
+		"TTYP_MIN_WPM", "TTYP_MIN_ACCURACY", "TTYP_NO_PRACTICE_CHUNKS",
 	} {
 		old, wasSet := os.LookupEnv(name)
 		if err := os.Unsetenv(name); err != nil {

@@ -22,17 +22,18 @@ type SessionSelection struct {
 }
 
 type SessionRecord struct {
-	Version   int              `json:"version"`
-	StartedAt string           `json:"started_at,omitempty"`
-	EndedAt   string           `json:"ended_at,omitempty"`
-	Status    string           `json:"status"`
-	Selection SessionSelection `json:"selection"`
-	Timing    TimingConfig     `json:"timing"`
-	MinWPM    float64          `json:"min_wpm,omitempty"`
-	MinAcc    float64          `json:"min_accuracy,omitempty"`
-	Targets   []string         `json:"targets"`
-	Attempts  []Attempt        `json:"attempts"`
-	Metrics   Metrics          `json:"metrics"`
+	Version        int              `json:"version"`
+	StartedAt      string           `json:"started_at,omitempty"`
+	EndedAt        string           `json:"ended_at,omitempty"`
+	Status         string           `json:"status"`
+	Selection      SessionSelection `json:"selection"`
+	Timing         TimingConfig     `json:"timing"`
+	MinWPM         float64          `json:"min_wpm,omitempty"`
+	MinAcc         float64          `json:"min_accuracy,omitempty"`
+	PracticeChunks bool             `json:"practice_chunks"`
+	Targets        []string         `json:"targets"`
+	Attempts       []Attempt        `json:"attempts"`
+	Metrics        Metrics          `json:"metrics"`
 }
 
 type SessionStore interface {
@@ -45,15 +46,16 @@ type FileSessionStore struct {
 
 func (s *Session) Record(config InteractiveConfig, now time.Time) SessionRecord {
 	record := SessionRecord{
-		Version:   sessionRecordVersion,
-		Status:    sessionStatusName(s.status),
-		Selection: config.Selection,
-		Timing:    s.config,
-		MinWPM:    config.MinWPM,
-		MinAcc:    config.MinAccuracy,
-		Targets:   s.Targets(),
-		Attempts:  s.Attempts(),
-		Metrics:   s.Metrics(now),
+		Version:        sessionRecordVersion,
+		Status:         sessionStatusName(s.status),
+		Selection:      config.Selection,
+		Timing:         s.config,
+		MinWPM:         config.MinWPM,
+		MinAcc:         config.MinAccuracy,
+		PracticeChunks: config.PracticeChunks,
+		Targets:        s.Targets(),
+		Attempts:       s.Attempts(),
+		Metrics:        s.Metrics(now),
 	}
 	if !s.StartedAt().IsZero() {
 		record.StartedAt = s.StartedAt().UTC().Format(time.RFC3339Nano)

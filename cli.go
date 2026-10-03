@@ -21,19 +21,20 @@ import (
 )
 
 type cliOptions struct {
-	nwords         int
-	pool           string
-	pattern        *regexp.Regexp
-	dictionaryPath string
-	inputPath      string
-	seed           int64
-	patternText    string
-	slowPerRuneMS  int
-	targetWPM      float64
-	penaltySeconds float64
-	minWPM         float64
-	minAccuracy    float64
-	configPath     string
+	nwords           int
+	pool             string
+	pattern          *regexp.Regexp
+	dictionaryPath   string
+	inputPath        string
+	seed             int64
+	patternText      string
+	slowPerRuneMS    int
+	targetWPM        float64
+	penaltySeconds   float64
+	minWPM           float64
+	minAccuracy      float64
+	configPath       string
+	noPracticeChunks bool
 }
 
 func defaultCLIOptions() cliOptions {
@@ -84,6 +85,7 @@ func cliFlags(configPath *string) []cli.Flag {
 		&cli.Float64Flag{Name: "penalty-seconds", Value: defaults.penaltySeconds, Usage: "penalty added to elapsed time per incorrect word", Sources: cliSources(configPath, "penalty-seconds", "TTYP_PENALTY_SECONDS")},
 		&cli.Float64Flag{Name: "min-wpm", Value: defaults.minWPM, Usage: "minimum penalized WPM for a successful completion", Sources: cliSources(configPath, "min-wpm", "TTYP_MIN_WPM")},
 		&cli.Float64Flag{Name: "min-accuracy", Value: defaults.minAccuracy, Usage: "minimum accuracy percentage for a successful completion", Sources: cliSources(configPath, "min-accuracy", "TTYP_MIN_ACCURACY")},
+		&cli.BoolFlag{Name: "no-practice-chunks", Aliases: []string{"no-chunks"}, Usage: "disable four-character fragments in untimed practice", Sources: cliSources(configPath, "no-practice-chunks", "TTYP_NO_PRACTICE_CHUNKS")},
 	}
 }
 
@@ -139,17 +141,18 @@ func validateConfigFile(path string) error {
 
 func cliOptionsFromCommand(command *cli.Command) (cliOptions, error) {
 	options := cliOptions{
-		nwords:         command.Int("nwords"),
-		pool:           command.String("pool"),
-		dictionaryPath: command.String("dict"),
-		inputPath:      command.String("input"),
-		seed:           command.Int64("seed"),
-		slowPerRuneMS:  command.Int("slow-ms-per-rune"),
-		targetWPM:      command.Float64("target-wpm"),
-		penaltySeconds: command.Float64("penalty-seconds"),
-		minWPM:         command.Float64("min-wpm"),
-		minAccuracy:    command.Float64("min-accuracy"),
-		configPath:     command.String("config"),
+		nwords:           command.Int("nwords"),
+		pool:             command.String("pool"),
+		dictionaryPath:   command.String("dict"),
+		inputPath:        command.String("input"),
+		seed:             command.Int64("seed"),
+		slowPerRuneMS:    command.Int("slow-ms-per-rune"),
+		targetWPM:        command.Float64("target-wpm"),
+		penaltySeconds:   command.Float64("penalty-seconds"),
+		minWPM:           command.Float64("min-wpm"),
+		minAccuracy:      command.Float64("min-accuracy"),
+		configPath:       command.String("config"),
+		noPracticeChunks: command.Bool("no-practice-chunks"),
 	}
 	if err := validateConfigFile(options.configPath); err != nil {
 		return cliOptions{}, err
@@ -333,8 +336,9 @@ func runCommandAction(in *os.File, out io.Writer) cli.ActionFunc {
 				TargetWPM:   options.targetWPM,
 				Penalty:     time.Duration(options.penaltySeconds * float64(time.Second)),
 			},
-			MinWPM:      options.minWPM,
-			MinAccuracy: options.minAccuracy,
+			MinWPM:         options.minWPM,
+			MinAccuracy:    options.minAccuracy,
+			PracticeChunks: !options.noPracticeChunks,
 		}
 		if err := runInteractiveWithConfig(targets, config, in, out); err != nil {
 			return cli.Exit(err, 1)

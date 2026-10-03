@@ -14,8 +14,8 @@ The MVP includes:
 - terminal-width rendering with a static target paragraph and aligned input;
 - printable input, Backspace, `Ctrl-W`, `Ctrl-C`, and clean terminal restore;
 - per-word elapsed time, correctness, slow-word coloring, and session timing;
-- WPM, raw WPM, accuracy, missed-word pairs, and a post-session missed-word
-  practice round;
+- WPM, raw WPM, accuracy, missed-word pairs, and a post-session missed and
+  slow-word practice round;
 - dictionary selection by rank range, regular expression, custom dictionary,
   and supplied text;
 - local persistence of sessions and attempts;
@@ -99,6 +99,7 @@ ttypist run
   --penalty-seconds 1
   --min-wpm 50
   --min-accuracy 92
+  --no-practice-chunks
 ```
 
 The CLI generates a random seed when `--seed` is omitted. Pass a fixed value,
@@ -122,6 +123,10 @@ configuration file can be selected with `--config path/to/config.toml` or
 Configuration precedence is explicit CLI flags, environment variables, the
 selected config file, and built-in defaults.
 
+Post-session practice includes randomized four-rune fragments for review words
+by default. Use `--no-practice-chunks` or `TTYP_NO_PRACTICE_CHUNKS` to disable
+those fragments.
+
 The default word list is the existing `10k-3.num` data file embedded in the
 binary. A custom dictionary or input source can override it. Editing the
 default word list is outside this MVP.
@@ -138,6 +143,8 @@ activities without requiring those features now.
 `ttypist stats` should show recent session results and the most frequently
 missed target words. It renders compact accuracy and penalized-WPM graphs with
 `github.com/guptarohit/asciigraph`; no external plotting service is required.
+The Hardest words section includes both miss counts and delay counts for words
+that crossed the configured slow-word threshold.
 
 After a completed session, the summary shows each miss as entered text followed
 by the target, for example:
@@ -158,9 +165,11 @@ Incorrect words use `target/entered` in that section; correct words use the
 target text. Slow correct words remain visibly distinct from incorrect words
 while typing.
 
-The missed-word practice round presents unique target words repeatedly in a
-free-form line. It is untimed, accepts the same editing keys, ends on Return or
-`Ctrl-C`, and reports how many entered words matched a missed target.
+The review practice round presents unique missed or slow target words repeatedly
+in a randomized free-form line. It is untimed, accepts the same editing keys,
+ends on Return or `Ctrl-C`, and reports how many entered words matched a review
+word. Four-rune fragments are included by default and can be disabled with
+`--no-practice-chunks`.
 
 ## Executable acceptance scenarios
 
@@ -210,11 +219,12 @@ end the session.
 Given the same dictionary, selection configuration, and seed, two sessions
 produce the same target sequence.
 
-### Missed-word practice
+### Missed and slow-word practice
 
-Given a completed session with missed targets, the renderer presents those
-targets repeatedly, accepts free-form input without affecting session timing,
-and ends on Return or `Ctrl-C` with a practice result.
+Given a completed session with missed or slow targets, the renderer presents
+those targets and optional four-rune fragments in randomized order, accepts
+free-form input without affecting session timing, and ends on Return or `Ctrl-C`
+with a practice result.
 
 ## Implementation sequence
 
@@ -227,7 +237,7 @@ buildable and should add or update its acceptance tests.
 - [x] Add CLI configuration for word count, pool, pattern, custom input, seed,
   timing, penalties, and completion thresholds.
 - [x] Add session and per-word persistence under the XDG data directory.
-- [x] Add the post-session missed-word practice round.
+- [x] Add the post-session missed and slow-word practice round.
 - [x] Add `stats` with recent sessions and hardest words.
 - [ ] Add PTY coverage for completion, `Ctrl-C`, terminal restoration, and
   prompt advancement.

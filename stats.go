@@ -19,6 +19,7 @@ const (
 type HardestWord struct {
 	Target string
 	Misses int
+	Delays int
 }
 
 type StatsReport struct {
@@ -40,20 +41,39 @@ func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) S
 	}
 
 	misses := make(map[string]int)
+	delays := make(map[string]int)
 	for _, record := range records {
 		for _, attempt := range record.Attempts {
 			if !attempt.Correct {
 				misses[attempt.Target]++
 			}
+			if attempt.Slow {
+				delays[attempt.Target]++
+			}
 		}
 	}
-	hardest := make([]HardestWord, 0, len(misses))
-	for target, count := range misses {
-		hardest = append(hardest, HardestWord{Target: target, Misses: count})
+	words := make(map[string]bool, len(misses)+len(delays))
+	for target := range misses {
+		words[target] = true
+	}
+	for target := range delays {
+		words[target] = true
+	}
+	hardest := make([]HardestWord, 0, len(words))
+	for target := range words {
+		hardest = append(hardest, HardestWord{Target: target, Misses: misses[target], Delays: delays[target]})
 	}
 	sort.Slice(hardest, func(i, j int) bool {
+		iScore := hardest[i].Misses + hardest[i].Delays
+		jScore := hardest[j].Misses + hardest[j].Delays
+		if iScore != jScore {
+			return iScore > jScore
+		}
 		if hardest[i].Misses != hardest[j].Misses {
 			return hardest[i].Misses > hardest[j].Misses
+		}
+		if hardest[i].Delays != hardest[j].Delays {
+			return hardest[i].Delays > hardest[j].Delays
 		}
 		return hardest[i].Target < hardest[j].Target
 	})
@@ -90,7 +110,14 @@ func printStats(out io.Writer, report StatsReport) {
 	}
 	fmt.Fprint(out, "\r\nHardest words:\r\n")
 	for _, word := range report.Hardest {
-		fmt.Fprintf(out, "  %-20s %d misses\r\n", word.Target, word.Misses)
+		details := make([]string, 0, 2)
+		if word.Misses > 0 {
+			details = append(details, fmt.Sprintf("%d misses", word.Misses))
+		}
+		if word.Delays > 0 {
+			details = append(details, fmt.Sprintf("%d delays", word.Delays))
+		}
+		fmt.Fprintf(out, "  %-20s %s\r\n", word.Target, strings.Join(details, ", "))
 	}
 }
 

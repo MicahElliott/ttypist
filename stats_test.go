@@ -43,6 +43,25 @@ func TestBuildStatsReportShowsRecentSessionsAndHardestWords(t *testing.T) {
 	}
 }
 
+func TestBuildStatsReportIncludesSlowWordDelays(t *testing.T) {
+	report := BuildStatsReport([]SessionRecord{{Attempts: []Attempt{
+		{Target: "slow", Correct: true, Slow: true},
+		{Target: "wrong", Correct: false, Slow: true},
+	}}}, 10, 10)
+	want := []HardestWord{
+		{Target: "wrong", Misses: 1, Delays: 1},
+		{Target: "slow", Delays: 1},
+	}
+	if len(report.Hardest) != len(want) {
+		t.Fatalf("hardest words = %+v, want %+v", report.Hardest, want)
+	}
+	for index := range want {
+		if report.Hardest[index] != want[index] {
+			t.Fatalf("hardest words = %+v, want %+v", report.Hardest, want)
+		}
+	}
+}
+
 func TestStatsAccuracySeriesRunsOldestToNewest(t *testing.T) {
 	series := statsAccuracySeries([]SessionRecord{
 		{Metrics: Metrics{Accuracy: 75}},
@@ -94,6 +113,17 @@ func TestPrintStatsIncludesAccuracyGraphAndEmptyHardestSection(t *testing.T) {
 	}
 	if strings.Contains(strings.ReplaceAll(text, "\r\n", ""), "\n") {
 		t.Fatalf("stats output = %q, want CRLF line endings", text)
+	}
+}
+
+func TestPrintStatsLabelsSlowWordsAsDelays(t *testing.T) {
+	var output bytes.Buffer
+	printStats(&output, StatsReport{
+		Sessions: []SessionRecord{{Metrics: Metrics{Attempted: 1}}},
+		Hardest:  []HardestWord{{Target: "slow", Delays: 2}},
+	})
+	if got, want := output.String(), "  slow                 2 delays\r\n"; !strings.Contains(got, want) {
+		t.Fatalf("stats output = %q, want %q", got, want)
 	}
 }
 

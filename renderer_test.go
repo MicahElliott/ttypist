@@ -3,7 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"reflect"
+	"math/rand"
 	"strings"
 	"testing"
 	"time"
@@ -73,8 +73,53 @@ func TestPracticeUsesUniqueMissedWordsRepeatedly(t *testing.T) {
 		{Target: "when"},
 		{Target: "from"},
 	}
-	if got, want := practiceWords(attempts), []string{"when", "when", "when", "when", "from", "from", "from", "from"}; !reflect.DeepEqual(got, want) {
-		t.Fatalf("practice words = %v, want %v", got, want)
+	words := practiceWords(attempts, false, rand.New(rand.NewSource(1)))
+	if len(words) != 8 {
+		t.Fatalf("practice words = %v, want eight words", words)
+	}
+	counts := map[string]int{}
+	for _, word := range words {
+		counts[word]++
+	}
+	if counts["when"] != 4 || counts["from"] != 4 {
+		t.Fatalf("practice words = %v, want four repetitions of each target", words)
+	}
+	if strings.Join(words, " ") == "when when when when from from from from" {
+		t.Fatalf("practice words = %v, want randomized order", words)
+	}
+}
+
+func TestPracticeAddsRandomFourRuneChunks(t *testing.T) {
+	words := practiceWords([]Attempt{{Target: "practice"}}, true, rand.New(rand.NewSource(1)))
+	if len(words) != 12 {
+		t.Fatalf("practice words = %v, want four words and eight chunks", words)
+	}
+	fullWords := 0
+	chunks := 0
+	for _, word := range words {
+		switch {
+		case word == "practice":
+			fullWords++
+		case len([]rune(word)) == 4:
+			chunks++
+		default:
+			t.Fatalf("practice word = %q, want full target or four-rune chunk", word)
+		}
+	}
+	if fullWords != 4 || chunks != 8 {
+		t.Fatalf("practice words = %v, want four full words and eight chunks", words)
+	}
+}
+
+func TestPracticeIncludesSlowCorrectWords(t *testing.T) {
+	session := &Session{attempts: []Attempt{
+		{Target: "fast", Correct: true},
+		{Target: "slow", Correct: true, Slow: true},
+		{Target: "miss", Correct: false},
+	}}
+	practice := practiceAttempts(session)
+	if len(practice) != 2 || practice[0].Target != "slow" || practice[1].Target != "miss" {
+		t.Fatalf("practice attempts = %+v, want slow and missed attempts", practice)
 	}
 }
 
@@ -87,6 +132,17 @@ func TestMissedWordPracticeIsUntimedAndEndsOnReturn(t *testing.T) {
 	}
 	if got, want := output.String(), "Practice: 2 words, 1 correct.\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("practice output = %q, want substring %q", got, want)
+	}
+}
+
+func TestMissedWordPracticeCtrlCOnlyEndsPractice(t *testing.T) {
+	var output bytes.Buffer
+	reader := bufio.NewReader(strings.NewReader("\x03"))
+	if err := runMissedWordPracticeWithOptions(&output, reader, 40, []Attempt{{Target: "when"}}, false, rand.New(rand.NewSource(1))); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Practice: 0 words, 0 correct.") || strings.Contains(output.String(), "Interrupted test") {
+		t.Fatalf("practice Ctrl-C output = %q, want practice completion only", output.String())
 	}
 }
 
@@ -145,6 +201,21 @@ func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 	}
 	if strings.Contains(output.String(), "who(.22)\r\n\r\n\r\nTest") {
 		t.Fatalf("summary has too many blank lines before test: %q", output.String())
+	}
+}
+
+func TestSummaryMetricColorsUseConfiguredThresholds(t *testing.T) {
+	if got, want := formatThresholdMetric(61.8, 60, "%.1f"), ansiGreen+"61.8"+ansiReset; got != want {
+		t.Fatalf("passing WPM color = %q, want %q", got, want)
+	}
+	if got, want := formatThresholdMetric(88, 90, "%.0f%%"), ansiRed+"88%"+ansiReset; got != want {
+		t.Fatalf("failing accuracy color = %q, want %q", got, want)
+	}
+	if got, want := formatThresholdMetric(61.8, 61.8, "%.1f"), ansiGreen+"61.8"+ansiReset; got != want {
+		t.Fatalf("threshold equality color = %q, want %q", got, want)
+	}
+	if got, want := formatThresholdMetric(61.8, 0, "%.1f"), "61.8"; got != want {
+		t.Fatalf("unconfigured threshold color = %q, want %q", got, want)
 	}
 }
 

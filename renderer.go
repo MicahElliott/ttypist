@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"os"
 	"strconv"
 	"strings"
@@ -27,15 +28,16 @@ var errInputClosed = errors.New("input closed")
 var ErrThresholdNotMet = errors.New("completion threshold not met")
 
 type InteractiveConfig struct {
-	Timing      TimingConfig
-	MinWPM      float64
-	MinAccuracy float64
-	Selection   SessionSelection
-	Store       SessionStore
+	Timing         TimingConfig
+	MinWPM         float64
+	MinAccuracy    float64
+	PracticeChunks bool
+	Selection      SessionSelection
+	Store          SessionStore
 }
 
 func DefaultInteractiveConfig() InteractiveConfig {
-	return InteractiveConfig{Timing: DefaultTimingConfig()}
+	return InteractiveConfig{Timing: DefaultTimingConfig(), PracticeChunks: true}
 }
 
 // runInteractive renders a static target paragraph followed by append-only
@@ -92,7 +94,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		}
 		if input.Kind == InputCtrlC {
 			fmt.Fprint(out, "\r\n")
-			printSessionSummary(out, session)
+			printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
@@ -106,12 +108,13 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		printInputLine(out, session, line)
 		if session.Status() == SessionCompleted {
 			fmt.Fprint(out, "\r\n")
-			printSessionSummary(out, session)
+			printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
-			if len(missedAttempts(session)) > 0 {
-				if err := runMissedWordPractice(out, reader, width, missedAttempts(session)); err != nil {
+			practice := practiceAttempts(session)
+			if len(practice) > 0 {
+				if err := runMissedWordPracticeWithOptions(out, reader, width, practice, config.PracticeChunks, nil); err != nil {
 					return err
 				}
 			}
@@ -228,19 +231,22 @@ func readInput(reader *bufio.Reader) (Input, bool, error) {
 	}
 }
 
-func missedAttempts(session *Session) []Attempt {
-	var missed []Attempt
+func practiceAttempts(session *Session) []Attempt {
+	var practice []Attempt
 	for _, attempt := range session.Attempts() {
-		if !attempt.Correct {
-			missed = append(missed, attempt)
+		if !attempt.Correct || attempt.Slow {
+			practice = append(practice, attempt)
 		}
 	}
-	return missed
+	return practice
 }
 
-func practiceWords(attempts []Attempt) []string {
+func practiceWords(attempts []Attempt, includeChunks bool, random *rand.Rand) []string {
+	if random == nil {
+		random = rand.New(rand.NewSource(time.Now().UnixNano()))
+	}
 	seen := make(map[string]bool)
-	words := make([]string, 0, len(attempts)*4)
+	words := make([]string, 0, len(attempts)*12)
 	for _, attempt := range attempts {
 		if seen[attempt.Target] {
 			continue
@@ -249,22 +255,36 @@ func practiceWords(attempts []Attempt) []string {
 		for repeat := 0; repeat < 4; repeat++ {
 			words = append(words, attempt.Target)
 		}
+		if includeChunks {
+			runes := []rune(attempt.Target)
+			if len(runes) >= 4 {
+				for repeat := 0; repeat < 8; repeat++ {
+					start := random.Intn(len(runes) - 3)
+					words = append(words, string(runes[start:start+4]))
+				}
+			}
+		}
 	}
+	random.Shuffle(len(words), func(i, j int) { words[i], words[j] = words[j], words[i] })
 	return words
 }
 
 func runMissedWordPractice(out io.Writer, reader *bufio.Reader, width int, attempts []Attempt) error {
-	words := practiceWords(attempts)
+	return runMissedWordPracticeWithOptions(out, reader, width, attempts, true, nil)
+}
+
+func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width int, attempts []Attempt, includeChunks bool, random *rand.Rand) error {
+	words := practiceWords(attempts, includeChunks, random)
 	paragraph, err := BuildParagraph(words, width)
 	if err != nil {
 		return err
 	}
-	valid := make(map[string]bool, len(attempts))
-	for _, attempt := range attempts {
-		valid[attempt.Target] = true
+	valid := make(map[string]bool, len(words))
+	for _, word := range words {
+		valid[word] = true
 	}
 
-	fmt.Fprint(out, "\r\nType these missed words (untimed; Return or Ctrl-C to finish):\r\n")
+	fmt.Fprint(out, "\r\nType these review words (untimed; Return or Ctrl-C to finish):\r\n")
 	printTargetParagraph(out, words, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 
@@ -283,6 +303,7 @@ func runMissedWordPractice(out io.Writer, reader *bufio.Reader, width int, attem
 		}
 		switch input.Kind {
 		case InputCtrlC, InputReturn:
+			// Practice is outside the timed Session; Ctrl-C only ends this round.
 			if len(current) > 0 {
 				entered = append(entered, string(current))
 			}
@@ -347,6 +368,10 @@ func discardEscapeSequence(reader *bufio.Reader) error {
 }
 
 func printSessionSummary(out io.Writer, session *Session) {
+	printSessionSummaryWithThresholds(out, session, 0, 0)
+}
+
+func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, minAccuracy float64) {
 	fmt.Fprint(out, "\r\n")
 	attempts := session.Attempts()
 	misses := make([]Attempt, 0)
@@ -392,8 +417,22 @@ func printSessionSummary(out io.Writer, session *Session) {
 		status = "Interrupted test"
 	}
 	fmt.Fprintf(out, "%s of %d words took %d seconds.\r\n", status, metrics.Attempted, int(metrics.Elapsed.Round(time.Second).Seconds()))
-	fmt.Fprintf(out, "WPM: %.1f (raw: %.1f)\r\n", metrics.PenalizedWPM, metrics.RawWPM)
-	fmt.Fprintf(out, "Acc: %.0f%% (%d/%d)\r\n", metrics.Accuracy, metrics.Correct, metrics.Attempted)
+	wpm := formatThresholdMetric(metrics.PenalizedWPM, minWPM, "%.1f")
+	accuracy := formatThresholdMetric(metrics.Accuracy, minAccuracy, "%.0f%%")
+	fmt.Fprintf(out, "WPM: %s (raw: %.1f)\r\n", wpm, metrics.RawWPM)
+	fmt.Fprintf(out, "Acc: %s (%d/%d)\r\n", accuracy, metrics.Correct, metrics.Attempted)
+}
+
+func formatThresholdMetric(value, threshold float64, format string) string {
+	text := fmt.Sprintf(format, value)
+	if threshold <= 0 {
+		return text
+	}
+	color := ansiGreen
+	if value < threshold {
+		color = ansiRed
+	}
+	return color + text + ansiReset
 }
 
 func formatSeconds(duration time.Duration) string {

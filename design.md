@@ -70,7 +70,7 @@ Test of 50 words took 40 seconds.
 WPM: 73.7 (raw: 79.2)
 Acc: 94%  (47/50)
 
-Type these missed words (untimed free-form, as many times as you like):
+Type these review words (untimed free-form, as many times as you like):
 
   will yeah did will will will will yeah will will will yeah yeah yeah yeah yeah
   yeah will did yeah yeah did did will yeah will will yeah
