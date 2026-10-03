@@ -43,6 +43,40 @@ func TestBuildStatsReportShowsRecentSessionsAndHardestWords(t *testing.T) {
 	}
 }
 
+func TestStatsAccuracySeriesRunsOldestToNewest(t *testing.T) {
+	series := statsAccuracySeries([]SessionRecord{
+		{Metrics: Metrics{Accuracy: 75}},
+		{Metrics: Metrics{Accuracy: 90}},
+		{Metrics: Metrics{Accuracy: 50}},
+	})
+	want := []float64{50, 90, 75}
+	if len(series) != len(want) {
+		t.Fatalf("accuracy series = %v, want %v", series, want)
+	}
+	for index := range want {
+		if series[index] != want[index] {
+			t.Fatalf("accuracy series = %v, want %v", series, want)
+		}
+	}
+}
+
+func TestStatsWPMSeriesRunsOldestToNewest(t *testing.T) {
+	series := statsWPMSeries([]SessionRecord{
+		{Metrics: Metrics{PenalizedWPM: 72}},
+		{Metrics: Metrics{PenalizedWPM: 48}},
+		{Metrics: Metrics{PenalizedWPM: 61}},
+	})
+	want := []float64{61, 48, 72}
+	if len(series) != len(want) {
+		t.Fatalf("WPM series = %v, want %v", series, want)
+	}
+	for index := range want {
+		if series[index] != want[index] {
+			t.Fatalf("WPM series = %v, want %v", series, want)
+		}
+	}
+}
+
 func TestPrintStatsIncludesAccuracyGraphAndEmptyHardestSection(t *testing.T) {
 	var output bytes.Buffer
 	printStats(&output, StatsReport{
@@ -53,7 +87,7 @@ func TestPrintStatsIncludesAccuracyGraphAndEmptyHardestSection(t *testing.T) {
 		}},
 	})
 	text := output.String()
-	for _, want := range []string{"Recent sessions (1):", "completed", "[##########----------] 50%", "Hardest words: none"} {
+	for _, want := range []string{"Recent sessions (1):", "completed", "Accuracy over recent sessions", "Penalized WPM over recent sessions", "100 ┤", "Hardest words: none"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("stats output = %q, want %q", text, want)
 		}

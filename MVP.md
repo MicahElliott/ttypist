@@ -136,8 +136,8 @@ activity metadata. The schema should leave room for later courses and
 activities without requiring those features now.
 
 `ttypist stats` should show recent session results and the most frequently
-missed target words. A compact built-in terminal graph is sufficient; an
-external plotting dependency is not required for the first release.
+missed target words. It renders compact accuracy and penalized-WPM graphs with
+`github.com/guptarohit/asciigraph`; no external plotting service is required.
 
 After a completed session, the summary shows each miss as entered text followed
 by the target, for example:

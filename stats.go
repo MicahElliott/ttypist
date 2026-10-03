@@ -6,12 +6,14 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/guptarohit/asciigraph"
 )
 
 const (
 	defaultStatsLimit   = 10
 	defaultHardestLimit = 10
-	statsBarWidth       = 20
+	statsGraphWidth     = 50
 )
 
 type HardestWord struct {
@@ -77,18 +79,10 @@ func printStats(out io.Writer, report StatsReport) {
 			metrics.PenalizedWPM, metrics.Accuracy)
 	}
 
-	fmt.Fprint(out, "\r\nAccuracy:\r\n")
-	for _, session := range report.Sessions {
-		filled := int(session.Metrics.Accuracy * statsBarWidth / 100)
-		if filled < 0 {
-			filled = 0
-		}
-		if filled > statsBarWidth {
-			filled = statsBarWidth
-		}
-		bar := strings.Repeat("#", filled) + strings.Repeat("-", statsBarWidth-filled)
-		fmt.Fprintf(out, "%s [%s] %.0f%%\r\n", statsWhen(session), bar, session.Metrics.Accuracy)
-	}
+	fmt.Fprint(out, "\r\nAccuracy over recent sessions (oldest to newest):\r\n")
+	fmt.Fprint(out, statsAccuracyGraph(report.Sessions))
+	fmt.Fprint(out, "\r\nPenalized WPM over recent sessions (oldest to newest):\r\n")
+	fmt.Fprint(out, statsWPMGraph(report.Sessions))
 
 	if len(report.Hardest) == 0 {
 		fmt.Fprint(out, "\r\nHardest words: none\r\n")
@@ -98,6 +92,45 @@ func printStats(out io.Writer, report StatsReport) {
 	for _, word := range report.Hardest {
 		fmt.Fprintf(out, "  %-20s %d misses\r\n", word.Target, word.Misses)
 	}
+}
+
+func statsAccuracySeries(sessions []SessionRecord) []float64 {
+	series := make([]float64, len(sessions))
+	for index, session := range sessions {
+		series[len(sessions)-index-1] = session.Metrics.Accuracy
+	}
+	return series
+}
+
+func statsAccuracyGraph(sessions []SessionRecord) string {
+	graph := asciigraph.Plot(
+		statsAccuracySeries(sessions),
+		asciigraph.Height(6),
+		asciigraph.Width(statsGraphWidth),
+		asciigraph.LowerBound(0),
+		asciigraph.UpperBound(100),
+		asciigraph.Precision(0),
+	)
+	return strings.ReplaceAll(graph, "\n", "\r\n") + "\r\n"
+}
+
+func statsWPMSeries(sessions []SessionRecord) []float64 {
+	series := make([]float64, len(sessions))
+	for index, session := range sessions {
+		series[len(sessions)-index-1] = session.Metrics.PenalizedWPM
+	}
+	return series
+}
+
+func statsWPMGraph(sessions []SessionRecord) string {
+	graph := asciigraph.Plot(
+		statsWPMSeries(sessions),
+		asciigraph.Height(6),
+		asciigraph.Width(statsGraphWidth),
+		asciigraph.LowerBound(0),
+		asciigraph.Precision(0),
+	)
+	return strings.ReplaceAll(graph, "\n", "\r\n") + "\r\n"
 }
 
 func statsWhen(record SessionRecord) string {
