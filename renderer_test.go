@@ -73,7 +73,7 @@ func TestPracticeUsesUniqueMissedWordsRepeatedly(t *testing.T) {
 		{Target: "when"},
 		{Target: "from"},
 	}
-	words := practiceWords(attempts, false, rand.New(rand.NewSource(1)))
+	words := practiceWords(attempts, false, 0, rand.New(rand.NewSource(1)))
 	if len(words) != 8 {
 		t.Fatalf("practice words = %v, want eight words", words)
 	}
@@ -90,7 +90,7 @@ func TestPracticeUsesUniqueMissedWordsRepeatedly(t *testing.T) {
 }
 
 func TestPracticeAddsRandomFourRuneChunks(t *testing.T) {
-	words := practiceWords([]Attempt{{Target: "practice"}}, true, rand.New(rand.NewSource(1)))
+	words := practiceWords([]Attempt{{Target: "practice"}}, true, 0, rand.New(rand.NewSource(1)))
 	if len(words) != 12 {
 		t.Fatalf("practice words = %v, want four words and eight chunks", words)
 	}
@@ -138,7 +138,7 @@ func TestMissedWordPracticeIsUntimedAndEndsOnReturn(t *testing.T) {
 func TestMissedWordPracticeCtrlCOnlyEndsPractice(t *testing.T) {
 	var output bytes.Buffer
 	reader := bufio.NewReader(strings.NewReader("\x03"))
-	if err := runMissedWordPracticeWithOptions(&output, reader, 40, []Attempt{{Target: "when"}}, false, rand.New(rand.NewSource(1))); err != nil {
+	if err := runMissedWordPracticeWithOptions(&output, reader, 40, []Attempt{{Target: "when"}}, false, 0, rand.New(rand.NewSource(1))); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), "Practice: 0 words, 0 correct.") || strings.Contains(output.String(), "Interrupted test") {
@@ -193,14 +193,37 @@ func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "Slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[33mwhich/who(.22)\x1b[0m\r\n"; !strings.Contains(got, want) {
+	if got, want := output.String(), "Slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.22)\x1b[0m\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("summary slow words = %q, want substring %q", got, want)
 	}
-	if !strings.Contains(output.String(), "Missed:\r\n\x1b[31mwho\x1b[0m -> which\r\n\r\nSlow:\r\n") {
+	if !strings.Contains(output.String(), "Missed:\r\n\x1b[35mwho\x1b[0m -> which\r\n\r\nSlow:\r\n") {
 		t.Fatalf("summary sections = %q, want blank line between sections", output.String())
 	}
 	if strings.Contains(output.String(), "who(.22)\r\n\r\n\r\nTest") {
 		t.Fatalf("summary has too many blank lines before test: %q", output.String())
+	}
+}
+
+func TestPracticeWordsRespectOriginalSessionLimit(t *testing.T) {
+	attempts := []Attempt{{Target: "one"}, {Target: "two"}, {Target: "three"}}
+	words := practiceWords(attempts, true, 2, rand.New(rand.NewSource(1)))
+	if len(words) != 2 {
+		t.Fatalf("practice words = %v, want original-session limit of two", words)
+	}
+	if words[0] == words[1] {
+		t.Fatalf("practice words = %v, want distinct review targets when the limit is tight", words)
+	}
+}
+
+func TestAttemptColorsDistinguishSlowAndWrong(t *testing.T) {
+	if got := attemptColor(Attempt{Correct: true, Slow: true}); got != ansiYellow {
+		t.Fatalf("slow color = %q, want ANSI yellow/orange", got)
+	}
+	if got := attemptColor(Attempt{Correct: false}); got != ansiRed {
+		t.Fatalf("wrong color = %q, want red", got)
+	}
+	if got := attemptColor(Attempt{Correct: false, Slow: true}); got != ansiPurple {
+		t.Fatalf("wrong and slow color = %q, want purple", got)
 	}
 }
 

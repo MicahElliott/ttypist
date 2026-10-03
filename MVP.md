@@ -99,7 +99,7 @@ ttypist run
   --penalty-seconds 1
   --min-wpm 50
   --min-accuracy 92
-  --no-practice-chunks
+  --practice-chunks
 ```
 
 The CLI generates a random seed when `--seed` is omitted. Pass a fixed value,
@@ -123,9 +123,9 @@ configuration file can be selected with `--config path/to/config.toml` or
 Configuration precedence is explicit CLI flags, environment variables, the
 selected config file, and built-in defaults.
 
-Post-session practice includes randomized four-rune fragments for review words
-by default. Use `--no-practice-chunks` or `TTYP_NO_PRACTICE_CHUNKS` to disable
-those fragments.
+Post-session practice can include randomized four-rune fragments for review
+words when `--practice-chunks` or `TTYP_PRACTICE_CHUNKS` is enabled. It is off
+by default.
 
 The default word list is the existing `10k-3.num` data file embedded in the
 binary. A custom dictionary or input source can override it. Editing the
@@ -168,8 +168,8 @@ while typing.
 The review practice round presents unique missed or slow target words repeatedly
 in a randomized free-form line. It is untimed, accepts the same editing keys,
 ends on Return or `Ctrl-C`, and reports how many entered words matched a review
-word. Four-rune fragments are included by default and can be disabled with
-`--no-practice-chunks`.
+word. Four-rune fragments are optional and can be enabled with
+`--practice-chunks`.
 
 ## Executable acceptance scenarios
 

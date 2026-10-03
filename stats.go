@@ -117,8 +117,18 @@ func printStats(out io.Writer, report StatsReport) {
 		if word.Delays > 0 {
 			details = append(details, fmt.Sprintf("%d delays", word.Delays))
 		}
-		fmt.Fprintf(out, "  %-20s %s\r\n", word.Target, strings.Join(details, ", "))
+		fmt.Fprintf(out, "%s  %-20s %s%s\r\n", hardestWordColor(word), word.Target, strings.Join(details, ", "), ansiReset)
 	}
+}
+
+func hardestWordColor(word HardestWord) string {
+	if word.Misses > 0 && word.Delays > 0 {
+		return ansiPurple
+	}
+	if word.Misses > 0 {
+		return ansiRed
+	}
+	return ansiYellow
 }
 
 func statsAccuracySeries(sessions []SessionRecord) []float64 {

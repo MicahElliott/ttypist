@@ -19,6 +19,7 @@ const (
 	ansiRed    = "\x1b[31m"
 	ansiGreen  = "\x1b[32m"
 	ansiYellow = "\x1b[33m"
+	ansiPurple = "\x1b[35m"
 	ansiBold   = "\x1b[1m"
 	ansiReset  = "\x1b[0m"
 	ansiClear  = "\x1b[2K"
@@ -37,7 +38,7 @@ type InteractiveConfig struct {
 }
 
 func DefaultInteractiveConfig() InteractiveConfig {
-	return InteractiveConfig{Timing: DefaultTimingConfig(), PracticeChunks: true}
+	return InteractiveConfig{Timing: DefaultTimingConfig()}
 }
 
 // runInteractive renders a static target paragraph followed by append-only
@@ -114,7 +115,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 			}
 			practice := practiceAttempts(session)
 			if len(practice) > 0 {
-				if err := runMissedWordPracticeWithOptions(out, reader, width, practice, config.PracticeChunks, nil); err != nil {
+				if err := runMissedWordPracticeWithOptions(out, reader, width, practice, config.PracticeChunks, len(session.Targets()), nil); err != nil {
 					return err
 				}
 			}
@@ -193,12 +194,7 @@ func printInputLine(out io.Writer, session *Session, line ParagraphLine) {
 		if attempt.TargetIdx < line.Start || attempt.TargetIdx >= line.End {
 			continue
 		}
-		color := ansiGreen
-		if !attempt.Correct {
-			color = ansiRed
-		} else if attempt.Slow {
-			color = ansiYellow
-		}
+		color := attemptColor(attempt)
 		fmt.Fprintf(out, "%s%s%s ", color, attempt.Target, ansiReset)
 	}
 	fmt.Fprint(out, session.CurrentText())
@@ -241,10 +237,11 @@ func practiceAttempts(session *Session) []Attempt {
 	return practice
 }
 
-func practiceWords(attempts []Attempt, includeChunks bool, random *rand.Rand) []string {
+func practiceWords(attempts []Attempt, includeChunks bool, maxWords int, random *rand.Rand) []string {
 	if random == nil {
 		random = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
+	uniqueTargets := make([]string, 0, len(attempts))
 	seen := make(map[string]bool)
 	words := make([]string, 0, len(attempts)*12)
 	for _, attempt := range attempts {
@@ -252,6 +249,7 @@ func practiceWords(attempts []Attempt, includeChunks bool, random *rand.Rand) []
 			continue
 		}
 		seen[attempt.Target] = true
+		uniqueTargets = append(uniqueTargets, attempt.Target)
 		for repeat := 0; repeat < 4; repeat++ {
 			words = append(words, attempt.Target)
 		}
@@ -266,15 +264,41 @@ func practiceWords(attempts []Attempt, includeChunks bool, random *rand.Rand) []
 		}
 	}
 	random.Shuffle(len(words), func(i, j int) { words[i], words[j] = words[j], words[i] })
-	return words
+	if maxWords <= 0 || len(words) <= maxWords {
+		return words
+	}
+	random.Shuffle(len(uniqueTargets), func(i, j int) { uniqueTargets[i], uniqueTargets[j] = uniqueTargets[j], uniqueTargets[i] })
+	if len(uniqueTargets) > maxWords {
+		return uniqueTargets[:maxWords]
+	}
+	selected := append([]string(nil), uniqueTargets...)
+	selectedCounts := make(map[string]int, len(selected))
+	for _, target := range selected {
+		selectedCounts[target]++
+	}
+	for _, word := range words {
+		if len(selected) == maxWords {
+			break
+		}
+		if selectedCounts[word] > 0 {
+			selectedCounts[word]--
+			if selectedCounts[word] == 0 {
+				delete(selectedCounts, word)
+			}
+			continue
+		}
+		selected = append(selected, word)
+	}
+	random.Shuffle(len(selected), func(i, j int) { selected[i], selected[j] = selected[j], selected[i] })
+	return selected
 }
 
 func runMissedWordPractice(out io.Writer, reader *bufio.Reader, width int, attempts []Attempt) error {
-	return runMissedWordPracticeWithOptions(out, reader, width, attempts, true, nil)
+	return runMissedWordPracticeWithOptions(out, reader, width, attempts, false, 0, nil)
 }
 
-func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width int, attempts []Attempt, includeChunks bool, random *rand.Rand) error {
-	words := practiceWords(attempts, includeChunks, random)
+func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width int, attempts []Attempt, includeChunks bool, maxWords int, random *rand.Rand) error {
+	words := practiceWords(attempts, includeChunks, maxWords, random)
 	paragraph, err := BuildParagraph(words, width)
 	if err != nil {
 		return err
@@ -392,7 +416,7 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 		fmt.Fprint(out, "Missed:\r\n")
 		for _, attempt := range misses {
 			entered := padRight(attempt.Entered, maxMissedWidth)
-			fmt.Fprintf(out, "%s%s%s -> %s\r\n", ansiRed, entered, ansiReset, attempt.Target)
+			fmt.Fprintf(out, "%s%s%s -> %s\r\n", attemptColor(attempt), entered, ansiReset, attempt.Target)
 		}
 	}
 	if len(slow) > 0 {
@@ -406,7 +430,7 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 			if !attempt.Correct {
 				word += "/" + attempt.Entered
 			}
-			words = append(words, fmt.Sprintf("%s%s(%s)%s", ansiYellow, word, formatSeconds(attempt.Duration), ansiReset))
+			words = append(words, fmt.Sprintf("%s%s(%s)%s", attemptColor(attempt), word, formatSeconds(attempt.Duration), ansiReset))
 		}
 		fmt.Fprintf(out, "%s\r\n", strings.Join(words, " "))
 	}
@@ -421,6 +445,20 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 	accuracy := formatThresholdMetric(metrics.Accuracy, minAccuracy, "%.0f%%")
 	fmt.Fprintf(out, "WPM: %s (raw: %.1f)\r\n", wpm, metrics.RawWPM)
 	fmt.Fprintf(out, "Acc: %s (%d/%d)\r\n", accuracy, metrics.Correct, metrics.Attempted)
+}
+
+func attemptColor(attempt Attempt) string {
+	if !attempt.Correct && attempt.Slow {
+		return ansiPurple
+	}
+	if !attempt.Correct {
+		return ansiRed
+	}
+	if attempt.Slow {
+		// ANSI has no portable orange; standard yellow is the closest basic color.
+		return ansiYellow
+	}
+	return ansiGreen
 }
 
 func formatThresholdMetric(value, threshold float64, format string) string {

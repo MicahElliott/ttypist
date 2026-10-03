@@ -53,8 +53,8 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 	if record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 {
 		t.Fatalf("selection = %+v, want pattern and seed", record.Selection)
 	}
-	if !record.PracticeChunks {
-		t.Fatal("practice_chunks = false, want the default practice setting recorded")
+	if record.PracticeChunks {
+		t.Fatal("practice_chunks = true, want chunk practice disabled by default")
 	}
 	if len(record.Targets) != 2 || len(record.Attempts) != 2 || record.Metrics.Correct != 2 {
 		t.Fatalf("record outcome = %+v, want two targets, attempts, and correct words", record)
