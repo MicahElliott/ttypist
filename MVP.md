@@ -174,8 +174,9 @@ target text. Slow correct words remain visibly distinct from incorrect words
 while typing.
 
 The review practice round presents unique missed or slow target words repeatedly
-in a randomized free-form line. It is untimed, accepts the same editing keys,
-ends on Return or `Ctrl-C`, and reports how many entered words matched a review
+in a randomized free-form input. It is untimed, accepts the same editing keys,
+allows fewer entries with Return or `Ctrl-C`, and ends automatically at the
+displayed review word count. It reports how many entered words matched a review
 word. Four-rune fragments are optional and can be enabled with
 `--practice-chunks`.
 

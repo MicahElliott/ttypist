@@ -146,6 +146,42 @@ func TestMissedWordPracticeCtrlCOnlyEndsPractice(t *testing.T) {
 	}
 }
 
+func TestPracticeShowsCommittedSpace(t *testing.T) {
+	var output bytes.Buffer
+	renderer := practiceInputRenderer{width: 20, rows: 1}
+	renderer.render(&output, []string{"one"}, nil)
+	if got, want := output.String(), "\r\x1b[2K> one "; got != want {
+		t.Fatalf("practice committed space = %q, want %q", got, want)
+	}
+}
+
+func TestPracticeStopsAtDisplayedWordCount(t *testing.T) {
+	var output bytes.Buffer
+	reader := bufio.NewReader(strings.NewReader("one one one one one "))
+	if err := runMissedWordPracticeWithOptions(&output, reader, 40, []Attempt{{Target: "one"}}, false, 4, rand.New(rand.NewSource(1))); err != nil {
+		t.Fatal(err)
+	}
+	text := output.String()
+	if !strings.Contains(text, "Practice: 4 words, 4 correct.") || strings.Contains(text, "Practice: 5 words") {
+		t.Fatalf("practice count = %q, want automatic four-word limit", text)
+	}
+}
+
+func TestPracticeInputRedrawClearsWrappedRows(t *testing.T) {
+	var output bytes.Buffer
+	renderer := practiceInputRenderer{width: 10, rows: 1}
+	renderer.render(&output, []string{"one", "two"}, []rune("three"))
+	if got, want := output.String(), "\r\x1b[2K> one two\r\n  three"; got != want {
+		t.Fatalf("first practice render = %q, want %q", got, want)
+	}
+
+	output.Reset()
+	renderer.render(&output, []string{"one", "two"}, []rune("three!"))
+	if got, want := output.String(), "\x1b[1A\r\x1b[2K\x1b[1B\r\x1b[2K\x1b[1A\r> one two\r\n  three!"; got != want {
+		t.Fatalf("wrapped practice redraw = %q, want %q", got, want)
+	}
+}
+
 func TestPrintSessionSummaryKeepsMissesAtColumnZero(t *testing.T) {
 	base := time.Unix(0, 0)
 	config := DefaultTimingConfig()

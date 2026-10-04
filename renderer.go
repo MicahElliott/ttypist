@@ -315,6 +315,7 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 
 	var current []rune
 	entered := make([]string, 0)
+	inputRenderer := practiceInputRenderer{width: width, rows: 1}
 	for {
 		input, ok, err := readInput(reader)
 		if err != nil {
@@ -348,19 +349,91 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 		case InputDeleteWord:
 			current = nil
 		}
-		printPracticeInput(out, entered, current)
+		inputRenderer.render(out, entered, current)
+		if len(entered) >= len(words) {
+			fmt.Fprintf(out, "\r\nPractice: %d words, %d correct.\r\n", len(entered), countPracticeCorrect(entered, valid))
+			return nil
+		}
 	}
 }
 
-func printPracticeInput(out io.Writer, entered []string, current []rune) {
+type practiceInputRenderer struct {
+	width int
+	rows  int
+}
+
+func (r *practiceInputRenderer) render(out io.Writer, entered []string, current []rune) {
 	text := strings.Join(entered, " ")
 	if len(current) > 0 {
 		if text != "" {
 			text += " "
 		}
 		text += string(current)
+	} else if text != "" {
+		text += " "
 	}
-	fmt.Fprintf(out, "\r%s> %s", ansiClear, text)
+
+	r.clear(out)
+	lines := wrapPracticeInput(text, r.width)
+	for index, line := range lines {
+		if index == 0 {
+			fmt.Fprintf(out, "> %s", line)
+			continue
+		}
+		fmt.Fprintf(out, "\r\n  %s", line)
+	}
+	r.rows = len(lines)
+}
+
+func (r *practiceInputRenderer) clear(out io.Writer) {
+	if r.rows < 1 {
+		r.rows = 1
+	}
+	if r.rows > 1 {
+		fmt.Fprintf(out, "\x1b[%dA\r", r.rows-1)
+	} else {
+		fmt.Fprint(out, "\r")
+	}
+	for row := 0; row < r.rows; row++ {
+		fmt.Fprint(out, ansiClear)
+		if row+1 < r.rows {
+			fmt.Fprint(out, "\x1b[1B\r")
+		}
+	}
+	if r.rows > 1 {
+		fmt.Fprintf(out, "\x1b[%dA\r", r.rows-1)
+	}
+}
+
+func wrapPracticeInput(text string, width int) []string {
+	// Leave one terminal column unused so the cursor never enters the
+	// terminal's automatic-wrap pending state between redraws.
+	width--
+	if width < 1 {
+		width = 1
+	}
+	if text == "" {
+		return []string{""}
+	}
+
+	runes := []rune(text)
+	lines := make([]string, 0, (len(runes)/width)+1)
+	for len(runes) > width {
+		breakAt := width
+		for index := width; index > 0; index-- {
+			if runes[index] == ' ' {
+				breakAt = index
+				break
+			}
+		}
+		lines = append(lines, string(runes[:breakAt]))
+		runes = runes[breakAt:]
+		for len(runes) > 0 && runes[0] == ' ' {
+			runes = runes[1:]
+		}
+	}
+	lines = append(lines, string(runes))
+	return lines
 }
 
 func countPracticeCorrect(entered []string, valid map[string]bool) int {
