@@ -29,6 +29,10 @@ type StatsReport struct {
 }
 
 func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) StatsReport {
+	return BuildStatsReportForActivity(records, sessionLimit, hardestLimit, "")
+}
+
+func BuildStatsReportForActivity(records []SessionRecord, sessionLimit, hardestLimit int, activity string) StatsReport {
 	if sessionLimit < 1 {
 		sessionLimit = defaultStatsLimit
 	}
@@ -36,15 +40,22 @@ func BuildStatsReport(records []SessionRecord, sessionLimit, hardestLimit int) S
 		hardestLimit = defaultHardestLimit
 	}
 
-	recent := make([]SessionRecord, 0, min(sessionLimit, len(records)))
-	for index := len(records) - 1; index >= 0 && len(recent) < sessionLimit; index-- {
-		recent = append(recent, records[index])
+	filtered := make([]SessionRecord, 0, len(records))
+	for _, record := range records {
+		if activity == "" || record.Selection.Activity == activity || activity == "type" && record.Selection.Activity == "" {
+			filtered = append(filtered, record)
+		}
+	}
+
+	recent := make([]SessionRecord, 0, min(sessionLimit, len(filtered)))
+	for index := len(filtered) - 1; index >= 0 && len(recent) < sessionLimit; index-- {
+		recent = append(recent, filtered[index])
 	}
 
 	misses := make(map[string]int)
 	delays := make(map[string]int)
 	extraDelays := make(map[string]int)
-	for _, record := range records {
+	for _, record := range filtered {
 		for _, attempt := range record.Attempts {
 			if !attempt.Correct {
 				misses[attempt.Target]++

@@ -13,6 +13,7 @@ import (
 const sessionRecordVersion = 1
 
 type SessionSelection struct {
+	Activity   string `json:"activity,omitempty"`
 	Count      int    `json:"count"`
 	Pool       string `json:"pool,omitempty"`
 	Pattern    string `json:"pattern,omitempty"`

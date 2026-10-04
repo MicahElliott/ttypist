@@ -70,6 +70,23 @@ func TestPTYCompletionAdvancesPromptAndRestoresTerminal(t *testing.T) {
 	}
 }
 
+func TestPTYTypeSubcommandCompletesAndRestoresTerminal(t *testing.T) {
+	pty := startPTY(t, "type", "--min-wpm", "0", "--min-accuracy", "0", "one")
+	defer pty.close()
+
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "one ")
+	pty.waitFor(t, "Test of 1 words")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("type subcommand process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("type subcommand output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one", "two")
 	defer pty.close()

@@ -10,10 +10,11 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 	base := time.Unix(100, 0)
 	config := DefaultInteractiveConfig()
 	config.Selection = SessionSelection{
-		Count:   2,
-		Pool:    "1-200",
-		Pattern: "^[a-z]+$",
-		Seed:    42,
+		Activity: "type",
+		Count:    2,
+		Pool:     "1-200",
+		Pattern:  "^[a-z]+$",
+		Seed:     42,
 	}
 	session := NewSession([]string{"one", "two"}, config.Timing)
 	for _, word := range []string{"one", "two"} {
@@ -50,7 +51,7 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 	if record.StartedAt == "" || record.EndedAt == "" {
 		t.Fatalf("record timestamps = %q, %q, want both present", record.StartedAt, record.EndedAt)
 	}
-	if record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 {
+	if record.Selection.Activity != "type" || record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 {
 		t.Fatalf("selection = %+v, want pattern and seed", record.Selection)
 	}
 	if record.PracticeChunks {

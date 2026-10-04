@@ -42,6 +42,7 @@ func defaultCLIOptions() cliOptions {
 		nwords:         50,
 		pool:           "1-200",
 		seed:           time.Now().UnixNano(),
+		patternText:    ".",
 		slowPerRuneMS:  150,
 		penaltySeconds: 1,
 		minWPM:         50,
@@ -50,7 +51,7 @@ func defaultCLIOptions() cliOptions {
 }
 
 func parseCLIArgs(args []string, stderr io.Writer) (cliOptions, []string, error) {
-	if len(args) > 0 && args[0] == "run" {
+	if len(args) > 0 && (args[0] == "run" || args[0] == "type") {
 		args = args[1:]
 	}
 
@@ -73,12 +74,15 @@ func parseCLIArgs(args []string, stderr io.Writer) (cliOptions, []string, error)
 }
 
 func cliFlags(configPath *string) []cli.Flag {
-	defaults := defaultCLIOptions()
+	return cliFlagsWithDefaults(configPath, defaultCLIOptions())
+}
+
+func cliFlagsWithDefaults(configPath *string, defaults cliOptions) []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{Name: "config", Aliases: []string{"c"}, Usage: "optional YAML, JSON, or TOML configuration file", TakesFile: true, Destination: configPath, Sources: cli.EnvVars("TTYP_CONFIG")},
 		&cli.IntFlag{Name: "nwords", Aliases: []string{"n"}, Value: defaults.nwords, Usage: "number of words to select", Sources: cliSources(configPath, "nwords", "TTYP_NWORDS")},
 		&cli.StringFlag{Name: "pool", Aliases: []string{"p"}, Value: defaults.pool, Usage: "inclusive dictionary rank range, such as 1-200", Sources: cliSources(configPath, "pool", "TTYP_POOL")},
-		&cli.StringFlag{Name: "pattern", Aliases: []string{"e"}, Value: ".", Usage: "regular expression applied to dictionary words", Sources: cliSources(configPath, "pattern", "TTYP_PATTERN")},
+		&cli.StringFlag{Name: "pattern", Aliases: []string{"e"}, Value: defaults.patternText, Usage: "regular expression applied to dictionary words", Sources: cliSources(configPath, "pattern", "TTYP_PATTERN")},
 		&cli.StringFlag{Name: "dict", Aliases: []string{"d"}, Usage: "custom dictionary file", TakesFile: true, Sources: cliSources(configPath, "dict", "TTYP_DICT")},
 		&cli.StringFlag{Name: "input", Aliases: []string{"i"}, Usage: "file containing the target text", TakesFile: true, Sources: cliSources(configPath, "input", "TTYP_INPUT")},
 		&cli.Int64Flag{Name: "seed", Aliases: []string{"s"}, Value: defaults.seed, Usage: "random selection seed (default: random)", Sources: cliSources(configPath, "seed", "TTYP_SEED")},
@@ -260,7 +264,7 @@ func resolveTargets(options cliOptions, positional []string) ([]string, error) {
 }
 
 func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
-	runAction := runCommandAction(in, out)
+	typeAction := runCommandAction(in, out, "type", resolveTargets)
 	configPath := ""
 	return &cli.Command{
 		Name:        "ttypist",
@@ -269,11 +273,15 @@ func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
 		ArgsUsage:   "[words...]",
 		Flags:       cliFlags(&configPath),
 		Commands: []*cli.Command{
-			{Name: "run", Aliases: []string{"r"}, Usage: "run a typing test", ArgsUsage: "[words...]", Action: runAction},
+			activityCommand("type", []string{"t", "run", "r"}, "run a typing test", defaultCLIOptions(), "[words...]", nil, typeAction),
+			patternsCommand(in, out),
+			longestCommand(in, out),
+			workupCommand(in, out),
+			keybrCommand(in, out),
 			statsCommand(out),
 			manCommand(),
 		},
-		Action:                 runAction,
+		Action:                 typeAction,
 		EnableShellCompletion:  true,
 		Suggest:                true,
 		UseShortOptionHandling: true,
@@ -289,10 +297,12 @@ func statsCommand(out io.Writer) *cli.Command {
 		Flags: []cli.Flag{
 			&cli.IntFlag{Name: "limit", Aliases: []string{"n"}, Value: defaultStatsLimit, Usage: "number of recent sessions to show"},
 			&cli.IntFlag{Name: "hardest", Value: defaultHardestLimit, Usage: "number of hardest words to show"},
+			&cli.StringFlag{Name: "activity", Usage: "only show sessions for this activity"},
 		},
 		Action: func(_ context.Context, command *cli.Command) error {
 			limit := command.Int("limit")
 			hardestLimit := command.Int("hardest")
+			activity := command.String("activity")
 			if limit < 1 || hardestLimit < 1 {
 				return cli.Exit(errors.New("--limit and --hardest must be positive"), 2)
 			}
@@ -308,41 +318,41 @@ func statsCommand(out io.Writer) *cli.Command {
 				}
 				return cli.Exit(fmt.Errorf("read session store: %w", err), 1)
 			}
-			printStats(out, BuildStatsReport(records, limit, hardestLimit))
+			printStats(out, BuildStatsReportForActivity(records, limit, hardestLimit, activity))
 			return nil
 		},
 	}
 }
 
-func runCommandAction(in *os.File, out io.Writer) cli.ActionFunc {
+func activityCommand(name string, aliases []string, usage string, defaults cliOptions, argsUsage string, extraFlags []cli.Flag, action cli.ActionFunc) *cli.Command {
+	configPath := ""
+	flags := cliFlagsWithDefaults(&configPath, defaults)
+	flags = append(flags, extraFlags...)
+	return &cli.Command{
+		Name:      name,
+		Aliases:   aliases,
+		Usage:     usage,
+		ArgsUsage: argsUsage,
+		Flags:     flags,
+		Action:    action,
+	}
+}
+
+func runCommandAction(in *os.File, out io.Writer, activity string, resolve targetResolver) cli.ActionFunc {
 	return func(_ context.Context, command *cli.Command) error {
 		options, err := cliOptionsFromCommand(command)
 		if err != nil {
 			return cli.Exit(err, 2)
 		}
-		targets, err := resolveTargets(options, command.Args().Slice())
+		targets, err := resolve(options, command.Args().Slice())
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
-		config := InteractiveConfig{
-			Selection: SessionSelection{
-				Count:      options.nwords,
-				Pool:       options.pool,
-				Pattern:    options.patternText,
-				Dictionary: options.dictionaryPath,
-				Input:      options.inputPath,
-				Seed:       options.seed,
-			},
-			Timing: TimingConfig{
-				SlowPerRune: time.Duration(options.slowPerRuneMS) * time.Millisecond,
-				TargetWPM:   options.targetWPM,
-				Penalty:     time.Duration(options.penaltySeconds * float64(time.Second)),
-			},
-			MinWPM:         options.minWPM,
-			MinAccuracy:    options.minAccuracy,
-			PracticeChunks: options.practiceChunks,
-		}
+		config := interactiveConfig(options, activity)
 		if err := runInteractiveWithConfig(targets, config, in, out); err != nil {
+			if errors.Is(err, ErrSessionInterrupted) {
+				return nil
+			}
 			return cli.Exit(err, 1)
 		}
 		return nil

@@ -1,0 +1,243 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand"
+	"os"
+	"regexp"
+	"sort"
+	"time"
+	"unicode/utf8"
+
+	"github.com/urfave/cli/v3"
+)
+
+const (
+	magicPattern      = `(print|word|tt|cc|con|tion|ment|able|ject|ould|ight|between|back|give|home|however|record|have)`
+	longestPool       = "1-1000"
+	workupDefaultEnd  = 1000
+	workupDefaultBand = 100
+	keybrBaseLetters  = "eniarl"
+	keybrProgression  = "tosudycghpmkbwfzvxqj"
+)
+
+type targetResolver func(cliOptions, []string) ([]string, error)
+
+func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
+	return InteractiveConfig{
+		Selection: SessionSelection{
+			Activity:   activity,
+			Count:      options.nwords,
+			Pool:       options.pool,
+			Pattern:    options.patternText,
+			Dictionary: options.dictionaryPath,
+			Input:      options.inputPath,
+			Seed:       options.seed,
+		},
+		Timing: TimingConfig{
+			SlowPerRune: time.Duration(options.slowPerRuneMS) * time.Millisecond,
+			TargetWPM:   options.targetWPM,
+			Penalty:     time.Duration(options.penaltySeconds * float64(time.Second)),
+		},
+		MinWPM:         options.minWPM,
+		MinAccuracy:    options.minAccuracy,
+		PracticeChunks: options.practiceChunks,
+	}
+}
+
+func patternsCommand(in *os.File, out io.Writer) *cli.Command {
+	defaults := defaultCLIOptions()
+	defaults.patternText = magicPattern
+	return activityCommand(
+		"patterns", []string{"magic"}, "practice keyboard patterns", defaults, "[words...]", nil,
+		runCommandAction(in, out, "patterns", resolveTargets),
+	)
+}
+
+func longestCommand(in *os.File, out io.Writer) *cli.Command {
+	defaults := defaultCLIOptions()
+	defaults.pool = longestPool
+	return activityCommand(
+		"longest", nil, "practice the longest frequent words", defaults, "", nil,
+		runCommandAction(in, out, "longest", resolveLongestTargets),
+	)
+}
+
+func workupCommand(in *os.File, out io.Writer) *cli.Command {
+	defaults := defaultCLIOptions()
+	extraFlags := []cli.Flag{
+		&cli.IntFlag{Name: "start-level", Value: 1, Usage: "first dictionary rank band", Sources: cli.EnvVars("TTYP_START_LEVEL")},
+		&cli.IntFlag{Name: "end-level", Value: workupDefaultEnd, Usage: "last dictionary rank band", Sources: cli.EnvVars("TTYP_END_LEVEL")},
+		&cli.IntFlag{Name: "band-size", Value: workupDefaultBand, Usage: "number of dictionary ranks per band", Sources: cli.EnvVars("TTYP_BAND_SIZE")},
+	}
+	action := func(_ context.Context, command *cli.Command) error {
+		options, err := cliOptionsFromCommand(command)
+		if err != nil {
+			return cli.Exit(err, 2)
+		}
+		start, end, size := command.Int("start-level"), command.Int("end-level"), command.Int("band-size")
+		if start < 1 || end < start || size < 1 {
+			return cli.Exit(errors.New("--start-level, --end-level, and --band-size must define positive ascending bands"), 2)
+		}
+		if options.inputPath != "" || len(command.Args().Slice()) > 0 {
+			return cli.Exit(errors.New("workup accepts dictionary options but no --input or positional words"), 1)
+		}
+
+		for bandStart := start; ; bandStart += size {
+			bandEnd := bandStart + size - 1
+			if bandEnd > end {
+				bandEnd = end
+			}
+			bandOptions := options
+			bandOptions.pool = fmt.Sprintf("%d-%d", bandStart, bandEnd)
+			targets, err := resolveTargets(bandOptions, nil)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+			fmt.Fprintf(out, "\r\nWork-up band %s\r\n", bandOptions.pool)
+			config := interactiveConfig(bandOptions, "workup")
+			for {
+				err = runInteractiveWithConfig(targets, config, in, out)
+				if errors.Is(err, ErrSessionInterrupted) {
+					return nil
+				}
+				if errors.Is(err, ErrThresholdNotMet) {
+					fmt.Fprint(out, "\r\nRepeat this band to continue.\r\n")
+					continue
+				}
+				if err != nil {
+					return cli.Exit(err, 1)
+				}
+				break
+			}
+			if bandEnd == end {
+				break
+			}
+		}
+		return nil
+	}
+	return activityCommand("workup", nil, "progress through dictionary rank bands", defaults, "", extraFlags, action)
+}
+
+func keybrCommand(in *os.File, out io.Writer) *cli.Command {
+	defaults := defaultCLIOptions()
+	defaults.pool = "1-10000"
+	extraFlags := []cli.Flag{
+		&cli.IntFlag{Name: "start-level", Value: 0, Usage: "letter progression index to start from", Sources: cli.EnvVars("TTYP_START_LEVEL")},
+	}
+	action := func(_ context.Context, command *cli.Command) error {
+		options, err := cliOptionsFromCommand(command)
+		if err != nil {
+			return cli.Exit(err, 2)
+		}
+		start := command.Int("start-level")
+		if start < 0 || start >= len(keybrProgression) {
+			return cli.Exit(fmt.Errorf("--start-level must be between 0 and %d", len(keybrProgression)-1), 2)
+		}
+		if options.inputPath != "" || len(command.Args().Slice()) > 0 {
+			return cli.Exit(errors.New("keybr accepts dictionary options but no --input or positional words"), 1)
+		}
+
+		letters := keybrBaseLetters + keybrProgression[:start]
+		for index := start; index < len(keybrProgression); index++ {
+			newLetter := rune(keybrProgression[index])
+			letters += string(newLetter)
+			patternText := keybrPattern(letters, newLetter)
+			pattern, err := regexp.Compile(patternText)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+			levelOptions := options
+			levelOptions.pattern = pattern
+			levelOptions.patternText = patternText
+			targets, err := resolveTargets(levelOptions, nil)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
+			config := interactiveConfig(levelOptions, "keybr")
+			for {
+				err = runInteractiveWithConfig(targets, config, in, out)
+				if errors.Is(err, ErrSessionInterrupted) {
+					return nil
+				}
+				if errors.Is(err, ErrThresholdNotMet) {
+					fmt.Fprint(out, "\r\nRepeat this level to continue.\r\n")
+					continue
+				}
+				if err != nil {
+					return cli.Exit(err, 1)
+				}
+				break
+			}
+		}
+		return nil
+	}
+	return activityCommand("keybr", nil, "progress through keyboard letters", defaults, "", extraFlags, action)
+}
+
+func keybrPattern(letters string, newLetter rune) string {
+	class := regexp.QuoteMeta(letters)
+	return fmt.Sprintf("^[%s]*%c[%s]*$", class, newLetter, class)
+}
+
+func loadDictionary(options cliOptions) (Dictionary, error) {
+	if options.dictionaryPath == "" {
+		return DefaultDictionary(), nil
+	}
+	data, err := os.ReadFile(options.dictionaryPath)
+	if err != nil {
+		return Dictionary{}, fmt.Errorf("read dictionary file: %w", err)
+	}
+	dictionary, err := ParseDictionaryData(data)
+	if err != nil {
+		return Dictionary{}, fmt.Errorf("parse dictionary file: %w", err)
+	}
+	return dictionary, nil
+}
+
+func resolveLongestTargets(options cliOptions, positional []string) ([]string, error) {
+	if len(positional) > 0 || options.inputPath != "" {
+		return nil, errors.New("longest accepts dictionary options but no --input or positional words")
+	}
+	dictionary, err := loadDictionary(options)
+	if err != nil {
+		return nil, err
+	}
+	start, end, err := parsePool(options.pool)
+	if err != nil {
+		return nil, err
+	}
+	candidates := make([]DictionaryEntry, 0)
+	for _, entry := range dictionary.Entries() {
+		if entry.Rank < start || entry.Rank > end || !usableDictionaryWord(entry.Word) || !options.pattern.MatchString(entry.Word) {
+			continue
+		}
+		candidates = append(candidates, entry)
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		iLength := utf8.RuneCountInString(candidates[i].Word)
+		jLength := utf8.RuneCountInString(candidates[j].Word)
+		if iLength != jLength {
+			return iLength > jLength
+		}
+		return candidates[i].Rank < candidates[j].Rank
+	})
+	if len(candidates) > 200 {
+		candidates = candidates[:200]
+	}
+	if options.nwords > len(candidates) {
+		return nil, fmt.Errorf("dictionary does not contain enough long words: requested %d, found %d", options.nwords, len(candidates))
+	}
+	rand.New(rand.NewSource(options.seed)).Shuffle(len(candidates), func(i, j int) {
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	})
+	targets := make([]string, options.nwords)
+	for index := range targets {
+		targets[index] = candidates[index].Word
+	}
+	return targets, nil
+}

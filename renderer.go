@@ -28,6 +28,7 @@ const (
 
 var errInputClosed = errors.New("input closed")
 var ErrThresholdNotMet = errors.New("completion threshold not met")
+var ErrSessionInterrupted = errors.New("session interrupted")
 
 type InteractiveConfig struct {
 	Timing         TimingConfig
@@ -83,7 +84,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 				if err := persistSession(store, session, config); err != nil {
 					return err
 				}
-				return nil
+				return ErrSessionInterrupted
 			}
 			return err
 		}
@@ -100,7 +101,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
-			return nil
+			return ErrSessionInterrupted
 		}
 		if input.Kind == InputReturn {
 			continue

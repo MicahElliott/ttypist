@@ -287,8 +287,24 @@ Start a deterministic practice session with selected dictionary words:
 The same run settings can be supplied through `TTYP_*` variables or a
 configuration file selected with `--config`.
 
-## Open decisions
+## Post-MVP activity commands
 
-- Whether the first public CLI should accept `ttypist` as shorthand for
-  `ttypist run`.
-- Whether the stats graph should plot accuracy, penalized WPM, or offer both.
+The normal timed session is available as `type`; the root command remains a
+shorthand for it, and `run` is retained as a compatibility alias:
+
+```sh
+./ttypist type --nwords 30 --seed 1234
+./ttypist patterns
+./ttypist magic                 # alias for patterns
+./ttypist longest --nwords 50
+./ttypist workup --start-level 1 --end-level 1000
+./ttypist keybr --start-level 0
+./ttypist stats --activity keybr
+```
+
+`patterns` uses the built-in magic-key pattern set and accepts `--pattern` to
+replace it. `longest` selects randomly from the 200 longest usable words in
+its dictionary pool. `workup` repeats each rank band until its WPM and
+accuracy thresholds are met. `keybr` progresses through the built-in letter
+sequence, repeating a level when its thresholds are not met. All activities
+reuse the timed session engine and save their activity name with each session.

@@ -62,6 +62,20 @@ func TestBuildStatsReportIncludesSlowWordDelays(t *testing.T) {
 	}
 }
 
+func TestBuildStatsReportCanFilterByActivity(t *testing.T) {
+	records := []SessionRecord{
+		{Selection: SessionSelection{Activity: "type"}, Attempts: []Attempt{{Target: "type", Correct: false}}},
+		{Selection: SessionSelection{Activity: "patterns"}, Attempts: []Attempt{{Target: "magic", Correct: false}}},
+	}
+	report := BuildStatsReportForActivity(records, 10, 10, "patterns")
+	if len(report.Sessions) != 1 || report.Sessions[0].Selection.Activity != "patterns" {
+		t.Fatalf("filtered sessions = %+v, want only patterns", report.Sessions)
+	}
+	if len(report.Hardest) != 1 || report.Hardest[0].Target != "magic" {
+		t.Fatalf("filtered hardest words = %+v, want magic", report.Hardest)
+	}
+}
+
 func TestStatsAccuracySeriesRunsOldestToNewest(t *testing.T) {
 	series := statsAccuracySeries([]SessionRecord{
 		{Metrics: Metrics{Accuracy: 75}},
