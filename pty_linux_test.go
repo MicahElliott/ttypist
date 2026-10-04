@@ -1,0 +1,224 @@
+//go:build linux
+
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"reflect"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
+	"golang.org/x/term"
+)
+
+func TestPTYHelperProcess(t *testing.T) {
+	if os.Getenv("TTYP_TEST_PTY") != "1" {
+		return
+	}
+
+	args := os.Args
+	for index, arg := range args {
+		if arg == "--" {
+			args = args[index+1:]
+			break
+		}
+	}
+	before, err := term.GetState(int(os.Stdin.Fd()))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "get initial terminal state:", err)
+		os.Exit(1)
+	}
+	exitCode := runCLI(args, os.Stdin, os.Stdout, os.Stderr)
+	after, err := term.GetState(int(os.Stdin.Fd()))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "get restored terminal state:", err)
+		os.Exit(1)
+	}
+	if reflect.DeepEqual(before, after) {
+		fmt.Fprint(os.Stdout, "\r\nPTY_TERMINAL_RESTORED\r\n")
+	} else {
+		fmt.Fprint(os.Stdout, "\r\nPTY_TERMINAL_NOT_RESTORED\r\n")
+	}
+	os.Exit(exitCode)
+}
+
+func TestPTYCompletionAdvancesPromptAndRestoresTerminal(t *testing.T) {
+	pty := startPTYWithSize(t, 20, "--min-wpm", "0", "--min-accuracy", "0", "one", "two", "three", "four", "five")
+	defer pty.close()
+
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "one two three four ")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "five ")
+	pty.waitFor(t, "Test of 5 words")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("completion process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("completion output = %q, want restored terminal marker", output)
+	}
+	if strings.Contains(output, "PTY_TERMINAL_NOT_RESTORED") {
+		t.Fatalf("completion output = %q, terminal was not restored", output)
+	}
+}
+
+func TestPTYCtrlCRestoresTerminal(t *testing.T) {
+	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one", "two")
+	defer pty.close()
+
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "\x03")
+	pty.waitFor(t, "Interrupted test")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("Ctrl-C process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("Ctrl-C output = %q, want restored terminal marker", output)
+	}
+	if strings.Contains(output, "PTY_TERMINAL_NOT_RESTORED") {
+		t.Fatalf("Ctrl-C output = %q, terminal was not restored", output)
+	}
+}
+
+type testPTY struct {
+	master *os.File
+	cmd    *exec.Cmd
+	chunks chan []byte
+	output bytes.Buffer
+	scan   int
+}
+
+func startPTY(t *testing.T, args ...string) *testPTY {
+	return startPTYWithSize(t, 80, args...)
+}
+
+func startPTYWithSize(t *testing.T, columns int, args ...string) *testPTY {
+	t.Helper()
+
+	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		t.Skipf("open PTY master: %v", err)
+	}
+	ptyNumber, err := unix.IoctlGetInt(int(master.Fd()), unix.TIOCGPTN)
+	if err != nil {
+		master.Close()
+		t.Fatalf("get PTY number: %v", err)
+	}
+	if err := unix.IoctlSetPointerInt(int(master.Fd()), unix.TIOCSPTLCK, 0); err != nil {
+		master.Close()
+		t.Fatalf("unlock PTY: %v", err)
+	}
+	slave, err := os.OpenFile(fmt.Sprintf("/dev/pts/%d", ptyNumber), os.O_RDWR|unix.O_NOCTTY, 0)
+	if err != nil {
+		master.Close()
+		t.Fatalf("open PTY slave: %v", err)
+	}
+	if err := unix.IoctlSetWinsize(int(master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Row: 24, Col: uint16(columns)}); err != nil {
+		slave.Close()
+		master.Close()
+		t.Fatalf("set PTY size: %v", err)
+	}
+
+	cmdArgs := append([]string{"-test.run=TestPTYHelperProcess", "--"}, args...)
+	cmd := exec.Command(os.Args[0], cmdArgs...)
+	cmd.Env = append(os.Environ(), "TTYP_TEST_PTY=1", "XDG_DATA_HOME="+t.TempDir())
+	cmd.Stdin = slave
+	cmd.Stdout = slave
+	cmd.Stderr = slave
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+	if err := cmd.Start(); err != nil {
+		slave.Close()
+		master.Close()
+		t.Fatalf("start PTY child: %v", err)
+	}
+	if err := slave.Close(); err != nil {
+		master.Close()
+		t.Fatalf("close PTY slave: %v", err)
+	}
+
+	pty := &testPTY{master: master, cmd: cmd, chunks: make(chan []byte, 16)}
+	go pty.read()
+	t.Cleanup(pty.close)
+	return pty
+}
+
+func (p *testPTY) read() {
+	buffer := make([]byte, 4096)
+	for {
+		count, err := p.master.Read(buffer)
+		if count > 0 {
+			chunk := append([]byte(nil), buffer[:count]...)
+			p.chunks <- chunk
+		}
+		if err != nil {
+			close(p.chunks)
+			return
+		}
+	}
+}
+
+func (p *testPTY) waitFor(t *testing.T, needle string) {
+	t.Helper()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		text := p.output.String()
+		if index := strings.Index(text[p.scan:], needle); index >= 0 {
+			p.scan += index + len(needle)
+			return
+		}
+		select {
+		case chunk, ok := <-p.chunks:
+			if !ok {
+				t.Fatalf("PTY closed before %q; output = %q", needle, p.output.String())
+			}
+			p.output.Write(chunk)
+		case <-deadline.C:
+			t.Fatalf("timed out waiting for %q; output = %q", needle, p.output.String())
+		}
+	}
+}
+
+func (p *testPTY) write(t *testing.T, input string) {
+	t.Helper()
+	if _, err := p.master.Write([]byte(input)); err != nil {
+		t.Fatalf("write PTY input %q: %v", input, err)
+	}
+}
+
+func (p *testPTY) finish() (string, error) {
+	err := p.cmd.Wait()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		select {
+		case chunk, ok := <-p.chunks:
+			if !ok {
+				return p.output.String(), err
+			}
+			p.output.Write(chunk)
+		case <-deadline.C:
+			return p.output.String(), fmt.Errorf("timed out draining PTY output: %w", err)
+		}
+	}
+}
+
+func (p *testPTY) close() {
+	if p.master != nil {
+		_ = p.master.Close()
+		p.master = nil
+	}
+	if p.cmd != nil && p.cmd.Process != nil {
+		_ = p.cmd.Process.Kill()
+	}
+}

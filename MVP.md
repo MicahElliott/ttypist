@@ -1,6 +1,6 @@
 # Ttypist MVP
 
-Status: draft
+Status: complete
 
 Ttypist is a local, single-user terminal typing tutor. Its first release should
 replace the main `zyping/bin/ttypist` workflow while adding reliable per-word
@@ -248,9 +248,9 @@ buildable and should add or update its acceptance tests.
 - [x] Add session and per-word persistence under the XDG data directory.
 - [x] Add the post-session missed and slow-word practice round.
 - [x] Add `stats` with recent sessions and hardest words.
-- [ ] Add PTY coverage for completion, `Ctrl-C`, terminal restoration, and
+- [x] Add PTY coverage for completion, `Ctrl-C`, terminal restoration, and
   prompt advancement.
-- [ ] Recheck the release gate and document the finished command examples.
+- [x] Recheck the release gate and document the finished command examples.
 
 The keybr, work-up, keyboard-pattern, and longest-word activities come after
 the MVP release gate and reuse the same session engine.
@@ -262,6 +262,30 @@ complete it in a typical 80-column terminal, see the static target paragraph and
 per-word colors, review metrics, practice misses, restart the program, and see
 the resulting session in `stats`. The engine tests pass, and a PTY smoke test
 verifies terminal restoration on completion and `Ctrl-C`.
+
+## Release verification and command examples
+
+Run the release checks from the repository root:
+
+```sh
+make check
+go test -run 'TestPTY' -v ./...
+make build
+make completion-zsh
+make man
+```
+
+Start a deterministic practice session with selected dictionary words:
+
+```sh
+./ttypist --nwords 30 --pool 1-200 --seed 1234
+./ttypist --dict words.txt --pattern '^[a-z]+$' --nwords 20
+./ttypist --input passage.txt --min-wpm 50 --min-accuracy 92
+./ttypist stats
+```
+
+The same run settings can be supplied through `TTYP_*` variables or a
+configuration file selected with `--config`.
 
 ## Open decisions
 
