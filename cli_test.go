@@ -72,6 +72,26 @@ func TestCLIGeneratesZshCompletionAndManPage(t *testing.T) {
 	}
 }
 
+func TestActivityHelpDoesNotRepeatGlobalOptions(t *testing.T) {
+	for _, activity := range []string{"type", "patterns", "longest", "workup", "keybr"} {
+		t.Run(activity, func(t *testing.T) {
+			var help bytes.Buffer
+			command := newCLI(nil, &help, io.Discard)
+			if err := command.Run(context.Background(), []string{"ttypist", activity, "--help"}); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(help.String(), "GLOBAL OPTIONS:") {
+				t.Fatalf("help contains a redundant GLOBAL OPTIONS section: %q", help.String())
+			}
+			for _, option := range []string{"--config", "--nwords", "--pool", "--pattern"} {
+				if count := strings.Count(help.String(), option); count != 1 {
+					t.Fatalf("help contains %q %d times, want once: %q", option, count, help.String())
+				}
+			}
+		})
+	}
+}
+
 func TestParseCLIArgsUsesEnvironmentConfigAndCLIPrecedence(t *testing.T) {
 	clearCLIEnv(t)
 	configPath := filepath.Join(t.TempDir(), "config.toml")

@@ -329,13 +329,21 @@ func activityCommand(name string, aliases []string, usage string, defaults cliOp
 	flags := cliFlagsWithDefaults(&configPath, defaults)
 	flags = append(flags, extraFlags...)
 	return &cli.Command{
-		Name:      name,
-		Aliases:   aliases,
-		Usage:     usage,
-		ArgsUsage: argsUsage,
-		Flags:     flags,
-		Action:    action,
+		Name:               name,
+		Aliases:            aliases,
+		Usage:              usage,
+		ArgsUsage:          argsUsage,
+		Flags:              flags,
+		CustomHelpTemplate: activityHelpTemplate(),
+		Action:             action,
 	}
+}
+
+func activityHelpTemplate() string {
+	return strings.Replace(cli.CommandHelpTemplate, `{{if .VisiblePersistentFlags}}
+
+GLOBAL OPTIONS:{{template "visiblePersistentFlagTemplate" .}}{{end}}
+`, "", 1)
 }
 
 func runCommandAction(in *os.File, out io.Writer, activity string, resolve targetResolver) cli.ActionFunc {
