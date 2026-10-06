@@ -335,8 +335,62 @@ func activityCommand(name string, aliases []string, usage string, defaults cliOp
 		ArgsUsage:          argsUsage,
 		Flags:              flags,
 		CustomHelpTemplate: activityHelpTemplate(),
-		Action:             action,
+		Action:             activityAction(name, action),
 	}
+}
+
+func activityAction(name string, action cli.ActionFunc) cli.ActionFunc {
+	return func(ctx context.Context, command *cli.Command) error {
+		writeActivityBanner(command.Root().Writer, name)
+		return action(ctx, command)
+	}
+}
+
+func writeActivityBanner(out io.Writer, name string) {
+	banner, ok := activityBanners[name]
+	if !ok {
+		return
+	}
+	logo := strings.ReplaceAll(banner.logo, "\n", "\r\n")
+	fmt.Fprintf(out, "%s\r\n%s\r\n", logo, banner.description)
+}
+
+type activityBanner struct {
+	logo        string
+	description string
+}
+
+var activityBanners = map[string]activityBanner{
+	"type": {
+		logo: `╺┳╸╻ ╻┏━┓┏━╸
+ ┃ ┗┳┛┣━┛┣╸
+ ╹  ╹ ╹  ┗━╸`,
+		description: "Typing test with words selected from the dictionary.",
+	},
+	"patterns": {
+		logo: `╻┏ ┏━╸╻ ╻┏┓ ┏━┓┏━┓┏━┓╺┳┓   ┏━┓┏━┓╺┳╸╺┳╸┏━╸┏━┓┏┓╻┏━┓
+┣┻┓┣╸ ┗┳┛┣┻┓┃ ┃┣━┫┣┳┛ ┃┃╺━╸┣━┛┣━┫ ┃  ┃ ┣╸ ┣┳┛┃┗┫┗━┓
+╹ ╹┗━╸ ╹ ┗━┛┗━┛╹ ╹╹┗╸╺┻┛   ╹  ╹ ╹ ╹  ╹ ┗━╸╹┗╸╹ ╹┗━┛`,
+		description: "Keyboard patterns exercise to practice magic-key shortcuts.",
+	},
+	"longest": {
+		logo: `╻  ┏━┓┏┓╻┏━╸┏━╸┏━┓╺┳╸
+┃  ┃ ┃┃┗┫┃╺┓┣╸ ┗━┓ ┃
+┗━╸┗━┛╹ ╹┗━┛┗━╸┗━┛ ╹`,
+		description: "Longest-word exercise to practice the longest frequent words.",
+	},
+	"workup": {
+		logo: `   ╻ ╻┏━┓┏━┓╻┏    ╻ ╻┏━┓
+   ┃╻┃┃ ┃┣┳┛┣┻┓╺━╸┃ ┃┣━┛
+   ┗┻┛┗━┛╹┗╸╹ ╹   ┗━┛╹  `,
+		description: "Work-Up exercise to practice one set of 100 at a time, up to 1000.",
+	},
+	"keybr": {
+		logo: `╻┏ ┏━╸╻ ╻┏┓ ┏━┓
+┣┻┓┣╸ ┗┳┛┣┻┓┣┳┛
+╹ ╹┗━╸ ╹ ┗━┛╹┗╸`,
+		description: "Keybr-like exercise to work through new letters, one at a time, starting with eniarl.",
+	},
 }
 
 func activityHelpTemplate() string {

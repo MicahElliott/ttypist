@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/urfave/cli/v3"
 )
 
 func TestResolveLongestTargetsUsesLongestWordsDeterministically(t *testing.T) {
@@ -66,5 +69,26 @@ func TestActivityCommandsAreRegisteredWithAliases(t *testing.T) {
 		if !strings.Contains(output.String(), name) {
 			t.Fatalf("help output = %q, want command %q", output.String(), name)
 		}
+	}
+}
+
+func TestActivityBannersUseCRLFAndMatchEachActivity(t *testing.T) {
+	for _, name := range []string{"type", "patterns", "longest", "workup", "keybr"} {
+		t.Run(name, func(t *testing.T) {
+			var output bytes.Buffer
+			command := activityCommand(name, nil, "", defaultCLIOptions(), "", nil, func(context.Context, *cli.Command) error {
+				return nil
+			})
+			command.Writer = &output
+			if err := command.Action(t.Context(), command); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(strings.ReplaceAll(output.String(), "\r\n", ""), "\n") {
+				t.Fatalf("banner contains a bare line feed: %q", output.String())
+			}
+			if !strings.Contains(output.String(), activityBanners[name].description+"\r\n") {
+				t.Fatalf("banner = %q, want description %q", output.String(), activityBanners[name].description)
+			}
+		})
 	}
 }
