@@ -174,14 +174,14 @@ func terminalPromptWidth(out io.Writer) int {
 			return promptWidth(columns)
 		}
 	}
-	return 78
+	return 77
 }
 
 func promptWidth(columns int) int {
 	if columns > 4 {
-		return columns - 2 // reserve the two-character prompt prefix
+		return columns - 3 // reserve the two-character prompt prefix and wrap column
 	}
-	return 78
+	return 77
 }
 
 func printTargetParagraph(out io.Writer, targets []string, paragraph Paragraph) {
