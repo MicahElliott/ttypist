@@ -33,11 +33,12 @@ type Dictionary struct {
 }
 
 type SelectionConfig struct {
-	Count     int
-	PoolStart int
-	PoolEnd   int
-	Pattern   *regexp.Regexp
-	Seed      int64
+	Count         int
+	PoolStart     int
+	PoolEnd       int
+	Pattern       *regexp.Regexp
+	ExcludedWords []string
+	Seed          int64
 }
 
 func DefaultSelectionConfig() SelectionConfig {
@@ -132,8 +133,12 @@ func (d Dictionary) Select(config SelectionConfig) ([]string, error) {
 	}
 
 	candidates := make([]string, 0)
+	excluded := excludedWordSet(config.ExcludedWords)
 	for _, entry := range d.entries {
 		if entry.Rank < config.PoolStart || entry.Rank > config.PoolEnd || !usableDictionaryWord(entry.Word) {
+			continue
+		}
+		if _, ok := excluded[entry.Word]; ok {
 			continue
 		}
 		if config.Pattern != nil && !config.Pattern.MatchString(entry.Word) {
@@ -149,6 +154,17 @@ func (d Dictionary) Select(config SelectionConfig) ([]string, error) {
 		candidates[i], candidates[j] = candidates[j], candidates[i]
 	})
 	return append([]string(nil), candidates[:config.Count]...), nil
+}
+
+func excludedWordSet(words []string) map[string]struct{} {
+	excluded := make(map[string]struct{}, len(words))
+	for _, word := range words {
+		word = strings.TrimSpace(word)
+		if word != "" {
+			excluded[word] = struct{}{}
+		}
+	}
+	return excluded
 }
 
 func usableDictionaryWord(word string) bool {

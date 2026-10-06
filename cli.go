@@ -25,6 +25,7 @@ type cliOptions struct {
 	pool           string
 	pattern        *regexp.Regexp
 	dictionaryPath string
+	excludedWords  []string
 	inputPath      string
 	seed           int64
 	patternText    string
@@ -83,6 +84,7 @@ func cliFlagsWithDefaults(configPath *string, defaults cliOptions) []cli.Flag {
 		&cli.IntFlag{Name: "nwords", Aliases: []string{"n"}, Value: defaults.nwords, Usage: "number of words to select", Sources: cliSources(configPath, "nwords", "TTYP_NWORDS")},
 		&cli.StringFlag{Name: "pool", Aliases: []string{"p"}, Value: defaults.pool, Usage: "inclusive dictionary rank range, such as 1-200", Sources: cliSources(configPath, "pool", "TTYP_POOL")},
 		&cli.StringFlag{Name: "pattern", Aliases: []string{"e"}, Value: defaults.patternText, Usage: "regular expression applied to dictionary words", Sources: cliSources(configPath, "pattern", "TTYP_PATTERN")},
+		&cli.StringSliceFlag{Name: "exclude", Usage: "dictionary words to omit (repeat or comma-separate)", Config: cli.StringConfig{TrimSpace: true}, Sources: cliSources(configPath, "exclude", "TTYP_EXCLUDE")},
 		&cli.StringFlag{Name: "dict", Aliases: []string{"d"}, Usage: "custom dictionary file", TakesFile: true, Sources: cliSources(configPath, "dict", "TTYP_DICT")},
 		&cli.StringFlag{Name: "input", Aliases: []string{"i"}, Usage: "file containing the target text", TakesFile: true, Sources: cliSources(configPath, "input", "TTYP_INPUT")},
 		&cli.Int64Flag{Name: "seed", Aliases: []string{"s"}, Value: defaults.seed, Usage: "random selection seed (default: random)", Sources: cliSources(configPath, "seed", "TTYP_SEED")},
@@ -150,6 +152,7 @@ func cliOptionsFromCommand(command *cli.Command) (cliOptions, error) {
 		nwords:         command.Int("nwords"),
 		pool:           command.String("pool"),
 		dictionaryPath: command.String("dict"),
+		excludedWords:  normalizeExcludedWords(command.StringSlice("exclude")),
 		inputPath:      command.String("input"),
 		seed:           command.Int64("seed"),
 		slowPerRuneMS:  command.Int("slow-ms-per-rune"),
@@ -207,6 +210,23 @@ func parsePool(value string) (int, int, error) {
 	return start, end, nil
 }
 
+func normalizeExcludedWords(words []string) []string {
+	seen := make(map[string]struct{}, len(words))
+	result := make([]string, 0, len(words))
+	for _, word := range words {
+		word = strings.TrimSpace(word)
+		if word == "" {
+			continue
+		}
+		if _, ok := seen[word]; ok {
+			continue
+		}
+		seen[word] = struct{}{}
+		result = append(result, word)
+	}
+	return result
+}
+
 func resolveTargets(options cliOptions, positional []string) ([]string, error) {
 	if options.inputPath != "" && len(positional) > 0 {
 		return nil, errors.New("cannot combine --input with positional words")
@@ -255,11 +275,12 @@ func resolveTargets(options cliOptions, positional []string) ([]string, error) {
 		return nil, err
 	}
 	return dictionary.Select(SelectionConfig{
-		Count:     options.nwords,
-		PoolStart: poolStart,
-		PoolEnd:   poolEnd,
-		Pattern:   options.pattern,
-		Seed:      options.seed,
+		Count:         options.nwords,
+		PoolStart:     poolStart,
+		PoolEnd:       poolEnd,
+		Pattern:       options.pattern,
+		ExcludedWords: options.excludedWords,
+		Seed:          options.seed,
 	})
 }
 

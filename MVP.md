@@ -16,8 +16,8 @@ The MVP includes:
 - per-word elapsed time, correctness, slow-word coloring, and session timing;
 - WPM, raw WPM, accuracy, missed-word pairs, and a post-session missed and
   slow-word practice round;
-- dictionary selection by rank range, regular expression, custom dictionary,
-  and supplied text;
+- dictionary selection by rank range, regular expression, exclusions, custom
+  dictionary, and supplied text;
 - local persistence of sessions and attempts;
 - a stats command for recent sessions and hardest words;
 - command-line configuration and useful exit status for shell loops.
@@ -94,6 +94,7 @@ ttypist run
   --nwords 30
   --pool 1-200
   --pattern .
+  --exclude erm,government
   --dict path/to/words
   --input path/to/text
   --seed 1234
@@ -120,7 +121,8 @@ man ./ttypist.1
 ```
 
 The same settings can come from `TTYP_*` environment variables, including
-`TTYP_NWORDS`, `TTYP_POOL`, `TTYP_SEED`, and `TTYP_TARGET_WPM`. An optional
+`TTYP_NWORDS`, `TTYP_POOL`, `TTYP_EXCLUDE`, `TTYP_SEED`, and `TTYP_TARGET_WPM`.
+`--exclude` accepts repeated or comma-separated dictionary words. An optional
 configuration file can be selected with `--config path/to/config.toml` or
 `TTYP_CONFIG`; JSON, YAML, and TOML files use keys matching the flag names.
 Configuration precedence is explicit CLI flags, environment variables, the

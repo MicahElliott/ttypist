@@ -34,6 +34,7 @@ func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 			Pool:       options.pool,
 			Pattern:    options.patternText,
 			Dictionary: options.dictionaryPath,
+			Excluded:   append([]string(nil), options.excludedWords...),
 			Input:      options.inputPath,
 			Seed:       options.seed,
 		},
@@ -212,8 +213,12 @@ func resolveLongestTargets(options cliOptions, positional []string) ([]string, e
 		return nil, err
 	}
 	candidates := make([]DictionaryEntry, 0)
+	excluded := excludedWordSet(options.excludedWords)
 	for _, entry := range dictionary.Entries() {
 		if entry.Rank < start || entry.Rank > end || !usableDictionaryWord(entry.Word) || !options.pattern.MatchString(entry.Word) {
+			continue
+		}
+		if _, ok := excluded[entry.Word]; ok {
 			continue
 		}
 		candidates = append(candidates, entry)

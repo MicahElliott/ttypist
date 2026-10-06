@@ -2,7 +2,7 @@
 
 ## Goal
 
-Finalize the post-MVP activity subcommands discussed after the MVP release.
+Finalize the post-MVP activity subcommands and polish their CLI behavior.
 
 ## Completed work
 
@@ -16,6 +16,14 @@ Finalize the post-MVP activity subcommands discussed after the MVP release.
 - Added workup rank-band progression, keybr letter progression, retry behavior
   for failed thresholds, and clean interruption handling.
 - Added focused activity tests and PTY coverage for the `type` subcommand.
+- Added toilet-style activity banners, including the zyping `patterns` and
+  `work-up` branding, with CRLF-safe terminal output.
+- Removed duplicated activity help options while preserving activity-specific
+  defaults.
+- Added repeatable and comma-separated `--exclude` dictionary filtering with
+  `TTYP_EXCLUDE` and JSON/YAML/TOML config support. Explicit positional and
+  `--input` words remain unchanged, and exclusions are persisted in session
+  metadata.
 - Updated `MVP.md`, shell completion, and generated man-page content.
 
 ## Decisions
@@ -25,19 +33,21 @@ Finalize the post-MVP activity subcommands discussed after the MVP release.
   JSONL records remain readable.
 - `type` is the canonical command, while bare `ttypist` remains the shortest
   normal-session invocation.
+- `exclude` is the public term and accepts repeated or comma-separated words;
+  filtering occurs before dictionary sampling.
 
 ## Verification
 
 - `make check` passed.
 - `make build` passed.
-- `make race` passed.
-- `go test -run 'TestPTY' -v ./...` passed.
-- `make completion-zsh` and `make man` passed.
+- The focused PTY completion test passed for the `type` subcommand.
 - `git diff --check` passed.
 
 ## Git state
 
 - Branch: `main`
-- HEAD: `82cd6c3 feat: add typing activity subcommands`
-- Worktree was clean before this session record was added.
-- This session record is uncommitted for the user to review and stage.
+- HEAD: `4d0929e feat(cli): add branded activity banners`
+- The exclusion implementation is staged across `MVP.md`, `activities.go`,
+  `activities_test.go`, `cli.go`, `cli_test.go`, `dictionary.go`,
+  `dictionary_test.go`, `persistence.go`, and `persistence_test.go`.
+- This session record is modified but unstaged for the user to review.

@@ -17,7 +17,7 @@ func TestParseCLIArgsSupportsRunConfiguration(t *testing.T) {
 		"run", "--nwords", "7", "--pool", "3-9", "--pattern", "^[a-z]+$",
 		"--seed", "1234", "--slow-ms-per-rune", "300",
 		"--target-wpm", "50", "--penalty-seconds", "2", "--min-wpm", "40",
-		"--min-accuracy", "92", "--practice-chunks", "one", "two",
+		"--min-accuracy", "92", "--practice-chunks", "--exclude", "erm, government", "--exclude", "children", "one", "two",
 	}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +34,9 @@ func TestParseCLIArgsSupportsRunConfiguration(t *testing.T) {
 		practiceChunks: true,
 	}) {
 		t.Fatalf("options = %+v", options)
+	}
+	if strings.Join(options.excludedWords, ",") != "erm,government,children" {
+		t.Fatalf("excluded words = %v", options.excludedWords)
 	}
 	if options.pattern == nil || !options.pattern.MatchString("abc") || options.pattern.MatchString("ABC!") {
 		t.Fatalf("pattern = %v, want lowercase word pattern", options.pattern)
@@ -58,7 +61,7 @@ func TestCLIGeneratesZshCompletionAndManPage(t *testing.T) {
 	if err := helpCLI.Run(context.Background(), []string{"ttypist", "--help"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(help.String(), "TTYP_NWORDS") {
+	if !strings.Contains(help.String(), "TTYP_NWORDS") || !strings.Contains(help.String(), "TTYP_EXCLUDE") {
 		t.Fatalf("help = %q, want environment variable hint", help.String())
 	}
 
@@ -101,12 +104,13 @@ func TestParseCLIArgsUsesEnvironmentConfigAndCLIPrecedence(t *testing.T) {
 	t.Setenv("TTYP_CONFIG", configPath)
 	t.Setenv("TTYP_NWORDS", "9")
 	t.Setenv("TTYP_SEED", "22")
+	t.Setenv("TTYP_EXCLUDE", "erm,children")
 
 	options, positional, err := parseCLIArgs([]string{"--nwords", "7", "one"}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if options.nwords != 7 || options.pool != "2-4" || options.seed != 22 || options.targetWPM != 45 {
+	if options.nwords != 7 || options.pool != "2-4" || options.seed != 22 || options.targetWPM != 45 || strings.Join(options.excludedWords, ",") != "erm,children" {
 		t.Fatalf("options = %+v, want CLI over env over config", options)
 	}
 	if strings.Join(positional, " ") != "one" {
@@ -120,9 +124,9 @@ func TestParseCLIArgsSupportsJSONYAMLAndTOMLConfig(t *testing.T) {
 		extension string
 		contents  string
 	}{
-		{extension: ".json", contents: `{"nwords":12,"pool":"2-4","seed":21}`},
-		{extension: ".toml", contents: "nwords = 12\npool = \"2-4\"\nseed = 21\n"},
-		{extension: ".yaml", contents: "nwords: 12\npool: 2-4\nseed: 21\n"},
+		{extension: ".json", contents: `{"nwords":12,"pool":"2-4","seed":21,"exclude":["erm","government"]}`},
+		{extension: ".toml", contents: "nwords = 12\npool = \"2-4\"\nseed = 21\nexclude = [\"erm\", \"government\"]\n"},
+		{extension: ".yaml", contents: "nwords: 12\npool: 2-4\nseed: 21\nexclude: [erm, government]\n"},
 	}
 	for _, test := range tests {
 		t.Run(test.extension, func(t *testing.T) {
@@ -134,7 +138,7 @@ func TestParseCLIArgsSupportsJSONYAMLAndTOMLConfig(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if options.nwords != 12 || options.pool != "2-4" || options.seed != 21 {
+			if options.nwords != 12 || options.pool != "2-4" || options.seed != 21 || strings.Join(options.excludedWords, ",") != "erm,government" {
 				t.Fatalf("options = %+v, want values from %s", options, test.extension)
 			}
 		})
@@ -179,6 +183,7 @@ func TestResolveTargetsLoadsPlainInputAndDictionaryFiles(t *testing.T) {
 	}
 	options := defaultCLIOptions()
 	options.inputPath = inputPath
+	options.excludedWords = []string{"two"}
 	options.nwords = 3
 	targets, err := resolveTargets(options, nil)
 	if err != nil || strings.Join(targets, " ") != "one two three" {
@@ -242,7 +247,7 @@ func reflectCLIOptions(got, want cliOptions) bool {
 func clearCLIEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"TTYP_CONFIG", "TTYP_NWORDS", "TTYP_POOL", "TTYP_PATTERN", "TTYP_DICT", "TTYP_INPUT",
+		"TTYP_CONFIG", "TTYP_NWORDS", "TTYP_POOL", "TTYP_PATTERN", "TTYP_EXCLUDE", "TTYP_DICT", "TTYP_INPUT",
 		"TTYP_SEED", "TTYP_SLOW_MS_PER_RUNE", "TTYP_TARGET_WPM", "TTYP_PENALTY_SECONDS",
 		"TTYP_MIN_WPM", "TTYP_MIN_ACCURACY", "TTYP_PRACTICE_CHUNKS",
 	} {

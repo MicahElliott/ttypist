@@ -45,6 +45,27 @@ func TestResolveLongestTargetsUsesLongestWordsDeterministically(t *testing.T) {
 	}
 }
 
+func TestResolveLongestTargetsExcludesWordsBeforeSelecting(t *testing.T) {
+	path := t.TempDir() + "/words.txt"
+	if err := os.WriteFile(path, []byte("1\t1\tlongest\n2\t1\tmedium\n3\t1\tshort\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	options := defaultCLIOptions()
+	options.dictionaryPath = path
+	options.pool = "1-3"
+	options.nwords = 2
+	options.pattern = regexp.MustCompile(".")
+	options.excludedWords = []string{"longest"}
+
+	targets, err := resolveLongestTargets(options, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsWord(targets, "longest") || len(targets) != 2 {
+		t.Fatalf("targets = %v, want two targets without longest", targets)
+	}
+}
+
 func TestKeybrPatternUsesOnlyActiveLettersAndNewLetter(t *testing.T) {
 	pattern := regexp.MustCompile(keybrPattern("eniarlt", 't'))
 	for _, word := range []string{"tall", "retain", "t"} {

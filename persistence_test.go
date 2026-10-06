@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -14,6 +15,7 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 		Count:    2,
 		Pool:     "1-200",
 		Pattern:  "^[a-z]+$",
+		Excluded: []string{"erm", "government"},
 		Seed:     42,
 	}
 	session := NewSession([]string{"one", "two"}, config.Timing)
@@ -51,7 +53,7 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 	if record.StartedAt == "" || record.EndedAt == "" {
 		t.Fatalf("record timestamps = %q, %q, want both present", record.StartedAt, record.EndedAt)
 	}
-	if record.Selection.Activity != "type" || record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 {
+	if record.Selection.Activity != "type" || record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 || !reflect.DeepEqual(record.Selection.Excluded, []string{"erm", "government"}) {
 		t.Fatalf("selection = %+v, want pattern and seed", record.Selection)
 	}
 	if record.PracticeChunks {

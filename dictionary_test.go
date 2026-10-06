@@ -70,3 +70,42 @@ func TestDictionarySelectionRejectsInsufficientMatches(t *testing.T) {
 		t.Fatalf("error = %v, want insufficient-word error", err)
 	}
 }
+
+func TestDictionarySelectionExcludesWordsBeforeCountingMatches(t *testing.T) {
+	dictionary, err := ParseDictionary(strings.NewReader("1\t1\tone\n2\t1\ttwo\n3\t1\tthree\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets, err := dictionary.Select(SelectionConfig{
+		Count:         2,
+		PoolStart:     1,
+		PoolEnd:       3,
+		ExcludedWords: []string{"two"},
+		Seed:          7,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(targets) != 2 || containsWord(targets, "two") {
+		t.Fatalf("targets = %v, want two non-excluded words", targets)
+	}
+	_, err = dictionary.Select(SelectionConfig{
+		Count:         3,
+		PoolStart:     1,
+		PoolEnd:       3,
+		ExcludedWords: []string{"two"},
+		Seed:          7,
+	})
+	if err == nil || !strings.Contains(err.Error(), ErrNotEnoughWords.Error()) {
+		t.Fatalf("error = %v, want exclusion-aware insufficient-word error", err)
+	}
+}
+
+func containsWord(words []string, wanted string) bool {
+	for _, word := range words {
+		if word == wanted {
+			return true
+		}
+	}
+	return false
+}
