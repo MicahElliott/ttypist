@@ -37,6 +37,7 @@ func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 			Excluded:   append([]string(nil), options.excludedWords...),
 			Input:      options.inputPath,
 			Seed:       options.seed,
+			Gibberish:  options.gibberish,
 		},
 		Timing: TimingConfig{
 			SlowPerRune: time.Duration(options.slowPerRuneMS) * time.Millisecond,
@@ -157,6 +158,12 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 			targets, err := resolveTargets(levelOptions, nil)
 			if err != nil {
 				return cli.Exit(err, 1)
+			}
+			if options.gibberish {
+				targets, err = mixKeybrTargets(targets, index, letters, newLetter, options.seed)
+				if err != nil {
+					return cli.Exit(err, 1)
+				}
 			}
 			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
 			config := interactiveConfig(levelOptions, "keybr")

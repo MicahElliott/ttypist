@@ -21,6 +21,7 @@ type SessionSelection struct {
 	Excluded   []string `json:"excluded,omitempty"`
 	Input      string   `json:"input,omitempty"`
 	Seed       int64    `json:"seed"`
+	Gibberish  bool     `json:"gibberish,omitempty"`
 }
 
 type SessionRecord struct {

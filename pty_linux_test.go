@@ -107,6 +107,24 @@ func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	}
 }
 
+func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
+	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.waitFor(t, "Keybr level 1")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "\x03")
+	pty.waitFor(t, "Interrupted test")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("keybr gibberish process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("keybr gibberish output = %q, want restored terminal marker", output)
+	}
+}
+
 type testPTY struct {
 	master *os.File
 	cmd    *exec.Cmd

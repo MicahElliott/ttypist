@@ -36,6 +36,7 @@ type cliOptions struct {
 	minAccuracy    float64
 	configPath     string
 	practiceChunks bool
+	gibberish      bool
 }
 
 func defaultCLIOptions() cliOptions {
@@ -94,6 +95,7 @@ func cliFlagsWithDefaults(configPath *string, defaults cliOptions) []cli.Flag {
 		&cli.Float64Flag{Name: "min-wpm", Value: defaults.minWPM, Usage: "minimum penalized WPM for a successful completion", Sources: cliSources(configPath, "min-wpm", "TTYP_MIN_WPM")},
 		&cli.Float64Flag{Name: "min-accuracy", Value: defaults.minAccuracy, Usage: "minimum accuracy percentage for a successful completion", Sources: cliSources(configPath, "min-accuracy", "TTYP_MIN_ACCURACY")},
 		&cli.BoolFlag{Name: "practice-chunks", Usage: "include four-character fragments in untimed practice", Sources: cliSources(configPath, "practice-chunks", "TTYP_PRACTICE_CHUNKS")},
+		&cli.BoolFlag{Name: "gibberish", Usage: "mix keybr pseudo-words into natural targets", Sources: cliSources(configPath, "gibberish", "TTYP_GIBBERISH")},
 	}
 }
 
@@ -162,6 +164,7 @@ func cliOptionsFromCommand(command *cli.Command) (cliOptions, error) {
 		minAccuracy:    command.Float64("min-accuracy"),
 		configPath:     command.String("config"),
 		practiceChunks: command.Bool("practice-chunks"),
+		gibberish:      command.Bool("gibberish"),
 	}
 	if err := validateConfigFile(options.configPath); err != nil {
 		return cliOptions{}, err

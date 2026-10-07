@@ -17,7 +17,7 @@ func TestParseCLIArgsSupportsRunConfiguration(t *testing.T) {
 		"run", "--nwords", "7", "--pool", "3-9", "--pattern", "^[a-z]+$",
 		"--seed", "1234", "--slow-ms-per-rune", "300",
 		"--target-wpm", "50", "--penalty-seconds", "2", "--min-wpm", "40",
-		"--min-accuracy", "92", "--practice-chunks", "--exclude", "erm, government", "--exclude", "children", "one", "two",
+		"--min-accuracy", "92", "--practice-chunks", "--gibberish", "--exclude", "erm, government", "--exclude", "children", "one", "two",
 	}, io.Discard)
 	if err != nil {
 		t.Fatal(err)
@@ -32,6 +32,7 @@ func TestParseCLIArgsSupportsRunConfiguration(t *testing.T) {
 		minWPM:         40,
 		minAccuracy:    92,
 		practiceChunks: true,
+		gibberish:      true,
 	}) {
 		t.Fatalf("options = %+v", options)
 	}
@@ -241,7 +242,7 @@ func reflectCLIOptions(got, want cliOptions) bool {
 		got.slowPerRuneMS == want.slowPerRuneMS &&
 		got.targetWPM == want.targetWPM && got.penaltySeconds == want.penaltySeconds &&
 		got.minWPM == want.minWPM && got.minAccuracy == want.minAccuracy &&
-		got.practiceChunks == want.practiceChunks
+		got.practiceChunks == want.practiceChunks && got.gibberish == want.gibberish
 }
 
 func clearCLIEnv(t *testing.T) {
@@ -249,7 +250,7 @@ func clearCLIEnv(t *testing.T) {
 	for _, name := range []string{
 		"TTYP_CONFIG", "TTYP_NWORDS", "TTYP_POOL", "TTYP_PATTERN", "TTYP_EXCLUDE", "TTYP_DICT", "TTYP_INPUT",
 		"TTYP_SEED", "TTYP_SLOW_MS_PER_RUNE", "TTYP_TARGET_WPM", "TTYP_PENALTY_SECONDS",
-		"TTYP_MIN_WPM", "TTYP_MIN_ACCURACY", "TTYP_PRACTICE_CHUNKS",
+		"TTYP_MIN_WPM", "TTYP_MIN_ACCURACY", "TTYP_PRACTICE_CHUNKS", "TTYP_GIBBERISH",
 	} {
 		old, wasSet := os.LookupEnv(name)
 		if err := os.Unsetenv(name); err != nil {
