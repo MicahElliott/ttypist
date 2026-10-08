@@ -77,7 +77,7 @@ func TestCLIGeneratesZshCompletionAndManPage(t *testing.T) {
 }
 
 func TestActivityHelpDoesNotRepeatGlobalOptions(t *testing.T) {
-	for _, activity := range []string{"type", "patterns", "longest", "workup", "keybr"} {
+	for _, activity := range []string{"type", "patterns", "longest", "workup", "keybr", "drill"} {
 		t.Run(activity, func(t *testing.T) {
 			var help bytes.Buffer
 			command := newCLI(nil, &help, io.Discard)

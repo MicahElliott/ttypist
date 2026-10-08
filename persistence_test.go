@@ -18,6 +18,8 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 		Excluded:  []string{"erm", "government"},
 		Seed:      42,
 		Gibberish: true,
+		Letters:   "et",
+		Stage:     1,
 	}
 	session := NewSession([]string{"one", "two"}, config.Timing)
 	for _, word := range []string{"one", "two"} {
@@ -54,7 +56,7 @@ func TestFileSessionStoreAppendsCompleteSessionRecords(t *testing.T) {
 	if record.StartedAt == "" || record.EndedAt == "" {
 		t.Fatalf("record timestamps = %q, %q, want both present", record.StartedAt, record.EndedAt)
 	}
-	if record.Selection.Activity != "type" || record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 || !record.Selection.Gibberish || !reflect.DeepEqual(record.Selection.Excluded, []string{"erm", "government"}) {
+	if record.Selection.Activity != "type" || record.Selection.Pattern != "^[a-z]+$" || record.Selection.Seed != 42 || !record.Selection.Gibberish || record.Selection.Letters != "et" || record.Selection.Stage != 1 || !reflect.DeepEqual(record.Selection.Excluded, []string{"erm", "government"}) {
 		t.Fatalf("selection = %+v, want pattern and seed", record.Selection)
 	}
 	if record.PracticeChunks {

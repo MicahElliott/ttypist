@@ -37,6 +37,8 @@ type cliOptions struct {
 	configPath     string
 	practiceChunks bool
 	gibberish      bool
+	drillLetters   string
+	drillStage     int
 }
 
 func defaultCLIOptions() cliOptions {
@@ -165,6 +167,8 @@ func cliOptionsFromCommand(command *cli.Command) (cliOptions, error) {
 		configPath:     command.String("config"),
 		practiceChunks: command.Bool("practice-chunks"),
 		gibberish:      command.Bool("gibberish"),
+		drillLetters:   command.String("letters"),
+		drillStage:     command.Int("stage"),
 	}
 	if err := validateConfigFile(options.configPath); err != nil {
 		return cliOptions{}, err
@@ -302,6 +306,7 @@ func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
 			longestCommand(in, out),
 			workupCommand(in, out),
 			keybrCommand(in, out),
+			drillCommand(in, out),
 			statsCommand(out),
 			manCommand(),
 		},
@@ -414,6 +419,12 @@ var activityBanners = map[string]activityBanner{
 ┣┻┓┣╸ ┗┳┛┣┻┓┣┳┛
 ╹ ╹┗━╸ ╹ ┗━┛╹┗╸`,
 		description: "Keybr-like exercise to work through new letters, one at a time, starting with eniarl.",
+	},
+	"drill": {
+		logo: `╻┏━┓┏━┓┏━┓╻  ╻
+┃ ┃┣━┫┣━┫┃  ┃
+┗━┛╹ ╹╹ ╹┗━╸┗━╸`,
+		description: "Random letter-group drills to build control before natural words.",
 	},
 }
 

@@ -22,6 +22,8 @@ type SessionSelection struct {
 	Input      string   `json:"input,omitempty"`
 	Seed       int64    `json:"seed"`
 	Gibberish  bool     `json:"gibberish,omitempty"`
+	Letters    string   `json:"letters,omitempty"`
+	Stage      int      `json:"stage,omitempty"`
 }
 
 type SessionRecord struct {

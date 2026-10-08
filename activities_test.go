@@ -80,13 +80,25 @@ func TestKeybrPatternUsesOnlyActiveLettersAndNewLetter(t *testing.T) {
 	}
 }
 
+func TestKeybrRetrySeedChangesRepeatably(t *testing.T) {
+	first := keybrRetrySeed(1234, 0)
+	second := keybrRetrySeed(1234, 1)
+	third := keybrRetrySeed(1234, 2)
+	if first == second || second == third {
+		t.Fatalf("retry seeds = %d, %d, %d, want different seeds", first, second, third)
+	}
+	if second != keybrRetrySeed(1234, 1) || third != keybrRetrySeed(1234, 2) {
+		t.Fatal("retry seeds are not repeatable")
+	}
+}
+
 func TestActivityCommandsAreRegisteredWithAliases(t *testing.T) {
 	var output bytes.Buffer
 	command := newCLI(nil, &output, &output)
 	if err := command.Run(t.Context(), []string{"ttypist", "--help"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"type", "patterns", "magic", "longest", "workup", "keybr", "stats"} {
+	for _, name := range []string{"type", "patterns", "magic", "longest", "workup", "keybr", "drill", "stats"} {
 		if !strings.Contains(output.String(), name) {
 			t.Fatalf("help output = %q, want command %q", output.String(), name)
 		}
@@ -94,7 +106,7 @@ func TestActivityCommandsAreRegisteredWithAliases(t *testing.T) {
 }
 
 func TestActivityBannersUseCRLFAndMatchEachActivity(t *testing.T) {
-	for _, name := range []string{"type", "patterns", "longest", "workup", "keybr"} {
+	for _, name := range []string{"type", "patterns", "longest", "workup", "keybr", "drill"} {
 		t.Run(name, func(t *testing.T) {
 			var output bytes.Buffer
 			command := activityCommand(name, nil, "", defaultCLIOptions(), "", nil, func(context.Context, *cli.Command) error {

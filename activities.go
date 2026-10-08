@@ -16,12 +16,14 @@ import (
 )
 
 const (
-	magicPattern      = `(print|word|tt|cc|con|tion|ment|able|ject|ould|ight|between|back|give|home|however|record|have)`
-	longestPool       = "1-1000"
-	workupDefaultEnd  = 1000
-	workupDefaultBand = 100
-	keybrBaseLetters  = "eniarl"
-	keybrProgression  = "tosudycghpmkbwfzvxqj"
+	magicPattern        = `(print|word|tt|cc|con|tion|ment|able|ject|ould|ight|between|back|give|home|however|record|have)`
+	longestPool         = "1-1000"
+	workupDefaultEnd    = 1000
+	workupDefaultBand   = 100
+	keybrBaseLetters    = "eniarl"
+	keybrProgression    = "tosudycghpmkbwfzvxqj"
+	drillDefaultLetters = "et"
+	drillDefaultStage   = 1
 )
 
 type targetResolver func(cliOptions, []string) ([]string, error)
@@ -38,6 +40,8 @@ func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 			Input:      options.inputPath,
 			Seed:       options.seed,
 			Gibberish:  options.gibberish,
+			Letters:    options.drillLetters,
+			Stage:      options.drillStage,
 		},
 		Timing: TimingConfig{
 			SlowPerRune: time.Duration(options.slowPerRuneMS) * time.Millisecond,
@@ -147,33 +151,34 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 		for index := start; index < len(keybrProgression); index++ {
 			newLetter := rune(keybrProgression[index])
 			letters += string(newLetter)
-			patternText := keybrPattern(letters, newLetter)
-			pattern, err := regexp.Compile(patternText)
-			if err != nil {
-				return cli.Exit(err, 1)
-			}
-			levelOptions := options
-			levelOptions.pattern = pattern
-			levelOptions.patternText = patternText
-			targets, err := resolveTargets(levelOptions, nil)
-			if err != nil {
-				return cli.Exit(err, 1)
-			}
-			if options.gibberish {
-				targets, err = mixKeybrTargets(targets, index, letters, newLetter, options.seed)
+			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
+			for retry := 0; ; retry++ {
+				levelOptions := options
+				levelOptions.seed = keybrRetrySeed(options.seed, retry)
+				patternText := keybrPattern(letters, newLetter)
+				pattern, err := regexp.Compile(patternText)
 				if err != nil {
 					return cli.Exit(err, 1)
 				}
-			}
-			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
-			config := interactiveConfig(levelOptions, "keybr")
-			for {
+				levelOptions.pattern = pattern
+				levelOptions.patternText = patternText
+				targets, err := resolveTargets(levelOptions, nil)
+				if err != nil {
+					return cli.Exit(err, 1)
+				}
+				if options.gibberish {
+					targets, err = mixKeybrTargets(targets, index, letters, newLetter, levelOptions.seed)
+					if err != nil {
+						return cli.Exit(err, 1)
+					}
+				}
+				config := interactiveConfig(levelOptions, "keybr")
 				err = runInteractiveWithConfig(targets, config, in, out)
 				if errors.Is(err, ErrSessionInterrupted) {
 					return nil
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					fmt.Fprint(out, "\r\nRepeat this level to continue.\r\n")
+					fmt.Fprint(out, "\r\nRepeat this level with a new target set to continue.\r\n")
 					continue
 				}
 				if err != nil {
@@ -185,6 +190,49 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 		return nil
 	}
 	return activityCommand("keybr", nil, "progress through keyboard letters", defaults, "", extraFlags, action)
+}
+
+func drillCommand(in *os.File, out io.Writer) *cli.Command {
+	defaults := defaultCLIOptions()
+	defaults.drillLetters = drillDefaultLetters
+	defaults.drillStage = drillDefaultStage
+	extraFlags := []cli.Flag{
+		&cli.StringFlag{Name: "letters", Value: defaults.drillLetters, Usage: "lowercase letters to use for random drills", Sources: cli.EnvVars("TTYP_LETTERS")},
+		&cli.IntFlag{Name: "stage", Value: defaults.drillStage, Usage: "drill stage: 1 for short groups, 2 for longer runs", Sources: cli.EnvVars("TTYP_STAGE")},
+	}
+	action := func(_ context.Context, command *cli.Command) error {
+		options, err := cliOptionsFromCommand(command)
+		if err != nil {
+			return cli.Exit(err, 2)
+		}
+		if options.inputPath != "" || options.dictionaryPath != "" || len(command.Args().Slice()) > 0 {
+			return cli.Exit(errors.New("drill accepts --letters and --stage but no input or dictionary options"), 1)
+		}
+		targets, err := randomDrillTargets(options.nwords, options.drillLetters, options.drillStage, options.seed)
+		if err != nil {
+			return cli.Exit(err, 2)
+		}
+		config := interactiveConfig(options, "drill")
+		if err := runInteractiveWithConfig(targets, config, in, out); err != nil {
+			if errors.Is(err, ErrSessionInterrupted) {
+				return nil
+			}
+			return cli.Exit(err, 1)
+		}
+		return nil
+	}
+	return activityCommand("drill", nil, "practice random letter groups", defaults, "", extraFlags, action)
+}
+
+func keybrRetrySeed(seed int64, retry int) int64 {
+	if retry == 0 {
+		return seed
+	}
+	random := rand.New(rand.NewSource(seed))
+	for index := 0; index < retry; index++ {
+		seed = random.Int63()
+	}
+	return seed
 }
 
 func keybrPattern(letters string, newLetter rune) string {

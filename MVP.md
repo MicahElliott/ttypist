@@ -300,6 +300,8 @@ shorthand for it, and `run` is retained as a compatibility alias:
 ./ttypist magic                 # alias for patterns
 ./ttypist longest --nwords 50
 ./ttypist workup --start-level 1 --end-level 1000
+./ttypist drill --letters et --stage 1
+./ttypist drill --letters eta --stage 2
 ./ttypist keybr --start-level 0
 ./ttypist keybr --gibberish --start-level 0
 ./ttypist stats --activity keybr
@@ -308,8 +310,10 @@ shorthand for it, and `run` is retained as a compatibility alias:
 `patterns` uses the built-in magic-key pattern set and accepts `--pattern` to
 replace it. `longest` selects randomly from the 200 longest usable words in
 its dictionary pool. `workup` repeats each rank band until its WPM and
-accuracy thresholds are met. `keybr` progresses through the built-in letter
-sequence, repeating a level when its thresholds are not met. `--gibberish`
-mixes deterministic pseudo-words constrained to the current level's letters
-into keybr targets. All activities reuse the timed session engine and save
-their activity name with each session.
+accuracy thresholds are met. `drill` generates reproducible random groups from
+the letters supplied with `--letters`; stage 1 uses groups of one to three
+letters and stage 2 uses longer runs. `keybr` progresses through the built-in
+letter sequence, repeating a level with a new target set when its thresholds
+are not met. `--gibberish` mixes deterministic pseudo-words constrained to the
+current level's letters into keybr targets. All activities reuse the timed
+session engine and save their activity name with each session.
