@@ -22,6 +22,7 @@ const (
 	ansiOrange = "\x1b[38;5;208m"
 	ansiPurple = "\x1b[35m"
 	ansiBold   = "\x1b[1m"
+	ansiItalic = "\x1b[3m"
 	ansiReset  = "\x1b[0m"
 	ansiClear  = "\x1b[2K"
 )

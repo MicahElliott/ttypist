@@ -380,8 +380,37 @@ func writeActivityBanner(out io.Writer, name string) {
 	if !ok {
 		return
 	}
-	logo := strings.ReplaceAll(banner.logo, "\n", "\r\n")
-	fmt.Fprintf(out, "%s\r\n%s\r\n", logo, banner.description)
+	logo := formatActivityLogo(banner.logo)
+	fmt.Fprintf(out, "%s\r\n%s%s%s\r\n", logo, ansiItalic, banner.description, ansiReset)
+}
+
+func formatActivityLogo(logo string) string {
+	lines := strings.Split(logo, "\n")
+	indent := commonLogoIndent(lines)
+	for index, line := range lines {
+		if indent > 0 {
+			line = line[indent:]
+		}
+		lines[index] = "   " + line
+	}
+	return strings.Join(lines, "\r\n")
+}
+
+func commonLogoIndent(lines []string) int {
+	indent := -1
+	for _, line := range lines {
+		spaces := 0
+		for spaces < len(line) && line[spaces] == ' ' {
+			spaces++
+		}
+		if indent == -1 || spaces < indent {
+			indent = spaces
+		}
+	}
+	if indent < 0 {
+		return 0
+	}
+	return indent
 }
 
 type activityBanner struct {
@@ -421,9 +450,9 @@ var activityBanners = map[string]activityBanner{
 		description: "Keybr-like exercise to work through new letters, one at a time, starting with eniarl.",
 	},
 	"drill": {
-		logo: `╻┏━┓┏━┓┏━┓╻  ╻
-┃ ┃┣━┫┣━┫┃  ┃
-┗━┛╹ ╹╹ ╹┗━╸┗━╸`,
+		logo: `┏━┓ ┏━┓ ╻ ┏━╸ ┏━╸
+┃ ┃ ┣━┛ ┃ ┃   ┃
+┗━┛ ┃╲  ╹ ┗━╸ ┗━╸`,
 		description: "Random letter-group drills to build control before natural words.",
 	},
 }

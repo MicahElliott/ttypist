@@ -119,9 +119,21 @@ func TestActivityBannersUseCRLFAndMatchEachActivity(t *testing.T) {
 			if strings.Contains(strings.ReplaceAll(output.String(), "\r\n", ""), "\n") {
 				t.Fatalf("banner contains a bare line feed: %q", output.String())
 			}
-			if !strings.Contains(output.String(), activityBanners[name].description+"\r\n") {
+			if !strings.Contains(output.String(), ansiItalic+activityBanners[name].description+ansiReset+"\r\n") {
 				t.Fatalf("banner = %q, want description %q", output.String(), activityBanners[name].description)
 			}
+			for _, line := range strings.Split(strings.TrimSuffix(output.String(), "\r\n"), "\r\n")[:3] {
+				if !strings.HasPrefix(line, "   ") {
+					t.Fatalf("logo line = %q, want three-space prefix", line)
+				}
+			}
 		})
+	}
+}
+
+func TestFormatActivityLogoRemovesExistingCommonIndent(t *testing.T) {
+	got := formatActivityLogo("   top\n   bottom")
+	if want := "   top\r\n   bottom"; got != want {
+		t.Fatalf("formatted logo = %q, want %q", got, want)
 	}
 }
