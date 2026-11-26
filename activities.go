@@ -99,19 +99,20 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 			}
 			bandOptions := options
 			bandOptions.pool = fmt.Sprintf("%d-%d", bandStart, bandEnd)
-			targets, err := resolveTargets(bandOptions, nil)
-			if err != nil {
-				return cli.Exit(err, 1)
-			}
 			fmt.Fprintf(out, "\r\nWork-up band %s\r\n", bandOptions.pool)
-			config := interactiveConfig(bandOptions, "workup")
-			for {
+			for retry := 0; ; retry++ {
+				bandOptions.seed = retrySeed(options.seed, retry)
+				targets, err := resolveTargets(bandOptions, nil)
+				if err != nil {
+					return cli.Exit(err, 1)
+				}
+				config := interactiveConfig(bandOptions, "workup")
 				err = runInteractiveWithConfig(targets, config, in, out)
 				if errors.Is(err, ErrSessionInterrupted) {
 					return nil
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					fmt.Fprint(out, "\r\nRepeat this band to continue.\r\n")
+					fmt.Fprint(out, "\r\nRepeat this band with a new target set to continue.\r\n")
 					continue
 				}
 				if err != nil {
@@ -154,7 +155,7 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
 			for retry := 0; ; retry++ {
 				levelOptions := options
-				levelOptions.seed = keybrRetrySeed(options.seed, retry)
+				levelOptions.seed = retrySeed(options.seed, retry)
 				patternText := keybrPattern(letters, newLetter)
 				pattern, err := regexp.Compile(patternText)
 				if err != nil {
@@ -224,7 +225,7 @@ func drillCommand(in *os.File, out io.Writer) *cli.Command {
 	return activityCommand("drill", nil, "practice random letter groups", defaults, "", extraFlags, action)
 }
 
-func keybrRetrySeed(seed int64, retry int) int64 {
+func retrySeed(seed int64, retry int) int64 {
 	if retry == 0 {
 		return seed
 	}

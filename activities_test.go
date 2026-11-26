@@ -80,15 +80,53 @@ func TestKeybrPatternUsesOnlyActiveLettersAndNewLetter(t *testing.T) {
 	}
 }
 
-func TestKeybrRetrySeedChangesRepeatably(t *testing.T) {
-	first := keybrRetrySeed(1234, 0)
-	second := keybrRetrySeed(1234, 1)
-	third := keybrRetrySeed(1234, 2)
+func TestRetrySeedChangesRepeatably(t *testing.T) {
+	first := retrySeed(1234, 0)
+	second := retrySeed(1234, 1)
+	third := retrySeed(1234, 2)
 	if first == second || second == third {
 		t.Fatalf("retry seeds = %d, %d, %d, want different seeds", first, second, third)
 	}
-	if second != keybrRetrySeed(1234, 1) || third != keybrRetrySeed(1234, 2) {
+	if second != retrySeed(1234, 1) || third != retrySeed(1234, 2) {
 		t.Fatal("retry seeds are not repeatable")
+	}
+}
+
+func TestWorkupRetrySeedsProduceDifferentTargetSets(t *testing.T) {
+	path := t.TempDir() + "/words.txt"
+	words := []string{"alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"}
+	if err := os.WriteFile(path, []byte(strings.Join(words, "\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	options := defaultCLIOptions()
+	options.dictionaryPath = path
+	options.pool = "1-8"
+	options.nwords = 4
+	options.seed = 1234
+	options.pattern = regexp.MustCompile("^[a-z]+$")
+	firstOptions := options
+	firstOptions.seed = retrySeed(options.seed, 0)
+	secondOptions := options
+	secondOptions.seed = retrySeed(options.seed, 1)
+	first, err := resolveTargets(firstOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := resolveTargets(secondOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(first, " ") == strings.Join(second, " ") {
+		t.Fatalf("workup retry targets = %v and %v, want different target sets", first, second)
+	}
+
+	repeated, err := resolveTargets(secondOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(second, " ") != strings.Join(repeated, " ") {
+		t.Fatalf("retry target selection changed between runs: %v and %v", second, repeated)
 	}
 }
 
