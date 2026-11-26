@@ -155,15 +155,15 @@ func TestPracticeShowsCommittedSpace(t *testing.T) {
 	}
 }
 
-func TestPracticeStopsAtDisplayedWordCount(t *testing.T) {
+func TestPracticeContinuesPastDisplayedWordCountUntilReturn(t *testing.T) {
 	var output bytes.Buffer
-	reader := bufio.NewReader(strings.NewReader("one one one one one "))
+	reader := bufio.NewReader(strings.NewReader("one one one one one \r"))
 	if err := runMissedWordPracticeWithOptions(&output, reader, 40, []Attempt{{Target: "one"}}, false, 4, rand.New(rand.NewSource(1))); err != nil {
 		t.Fatal(err)
 	}
 	text := output.String()
-	if !strings.Contains(text, "Practice: 4 words, 4 correct.") || strings.Contains(text, "Practice: 5 words") {
-		t.Fatalf("practice count = %q, want automatic four-word limit", text)
+	if !strings.Contains(text, "Practice: 5 words, 5 correct.") {
+		t.Fatalf("practice count = %q, want five words after explicit Return", text)
 	}
 }
 

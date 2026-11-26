@@ -352,10 +352,6 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 			current = nil
 		}
 		inputRenderer.render(out, entered, current)
-		if len(entered) >= len(words) {
-			fmt.Fprintf(out, "\r\nPractice: %d words, %d correct.\r\n", len(entered), countPracticeCorrect(entered, valid))
-			return nil
-		}
 	}
 }
 

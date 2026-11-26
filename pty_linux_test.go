@@ -107,6 +107,26 @@ func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	}
 }
 
+func TestPTYPracticeWaitsForExplicitFinish(t *testing.T) {
+	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one")
+	defer pty.close()
+
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "two ")
+	pty.waitFor(t, "Type these review words")
+	pty.write(t, "one one ")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Practice: 2 words, 2 correct.")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("practice process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("practice output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()

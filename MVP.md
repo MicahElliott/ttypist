@@ -177,9 +177,9 @@ while typing.
 
 The review practice round presents unique missed or slow target words repeatedly
 in a randomized free-form input. It is untimed, accepts the same editing keys,
-allows fewer entries with Return or `Ctrl-C`, and ends automatically at the
-displayed review word count. It reports how many entered words matched a review
-word. Four-rune fragments are optional and can be enabled with
+and ends only when the user presses Return or `Ctrl-C`. It reports how many
+entered words matched a review word. Four-rune fragments are optional and can
+be enabled with
 `--practice-chunks`.
 
 ## Executable acceptance scenarios
