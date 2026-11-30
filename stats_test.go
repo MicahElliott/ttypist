@@ -139,8 +139,8 @@ func TestPrintStatsLabelsSlowWordsAsDelays(t *testing.T) {
 	if got, want := output.String(), ansiYellow+"  slow                 2 delays"+ansiReset+"\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("stats output = %q, want %q", got, want)
 	}
-	if got := hardestWordColor(HardestWord{Misses: 1, Delays: 1}); got != ansiPurple {
-		t.Fatalf("wrong and slow stats color = %q, want purple", got)
+	if got := hardestWordColor(HardestWord{Misses: 1, Delays: 1}); got != ansiRed {
+		t.Fatalf("wrong and slow stats color = %q, want red", got)
 	}
 	if got := hardestWordColor(HardestWord{Delays: 1, ExtraDelays: 1}); got != ansiOrange {
 		t.Fatalf("extra slow stats color = %q, want orange", got)

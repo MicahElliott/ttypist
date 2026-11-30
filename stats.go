@@ -146,9 +146,6 @@ func printStats(out io.Writer, report StatsReport) {
 }
 
 func hardestWordColor(word HardestWord) string {
-	if word.Misses > 0 && word.Delays > 0 {
-		return ansiPurple
-	}
 	if word.Misses > 0 {
 		return ansiRed
 	}

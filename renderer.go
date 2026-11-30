@@ -16,18 +16,20 @@ import (
 )
 
 const (
-	ansiRed    = "\x1b[31m"
-	ansiGreen  = "\x1b[32m"
-	ansiYellow = "\x1b[33m"
-	ansiOrange = "\x1b[38;5;208m"
-	ansiPurple = "\x1b[35m"
-	ansiBold   = "\x1b[1m"
-	ansiItalic = "\x1b[3m"
-	ansiReset  = "\x1b[0m"
-	ansiClear  = "\x1b[2K"
-	ansiBarBG  = "\x1b[48;5;236m"
-	ansiCyan   = "\x1b[36m"
-	ansiBlue   = "\x1b[34m"
+	ansiRed          = "\x1b[31m"
+	ansiGreen        = "\x1b[32m"
+	ansiYellow       = "\x1b[33m"
+	ansiOrange       = "\x1b[38;5;208m"
+	ansiPurple       = "\x1b[35m"
+	ansiBold         = "\x1b[1m"
+	ansiUnderline    = "\x1b[4m"
+	ansiUnderlineOff = "\x1b[24m"
+	ansiItalic       = "\x1b[3m"
+	ansiReset        = "\x1b[0m"
+	ansiClear        = "\x1b[2K"
+	ansiBarBG        = "\x1b[48;5;236m"
+	ansiCyan         = "\x1b[36m"
+	ansiBlue         = "\x1b[34m"
 )
 
 var errInputClosed = errors.New("input closed")
@@ -375,7 +377,7 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 		valid[word] = true
 	}
 
-	fmt.Fprint(out, "\r\nType these review words (untimed freestyle; Return or Ctrl-C to finish):\r\n")
+	fmt.Fprint(out, "\r\nType these review words (untimed freestyle; Return or Ctrl-C to finish):\r\n\r\n")
 	printTargetParagraph(out, words, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 
@@ -544,13 +546,9 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 		fmt.Fprint(out, "Wrong / slow:\r\n")
 		words := make([]string, 0, len(wrongSlow))
 		for _, attempt := range wrongSlow {
-			word := attempt.Target
-			if !attempt.Correct {
-				word += "/" + attempt.Entered
-			}
-			words = append(words, fmt.Sprintf("%s%s(%s)%s", attemptColor(attempt), word, formatSeconds(attempt.Duration), ansiReset))
+			words = append(words, formatReviewAttempt(attempt))
 		}
-		fmt.Fprintf(out, "%s\r\n", strings.Join(words, " "))
+		fmt.Fprintf(out, "%s\r\n", strings.Join(words, "   "))
 	}
 	fmt.Fprint(out, "\r\n")
 	metrics := session.Metrics(time.Now())
@@ -566,9 +564,6 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 }
 
 func attemptColor(attempt Attempt) string {
-	if !attempt.Correct && attempt.Slow {
-		return ansiPurple
-	}
 	if !attempt.Correct {
 		return ansiRed
 	}
@@ -579,6 +574,66 @@ func attemptColor(attempt Attempt) string {
 		return ansiYellow
 	}
 	return ansiGreen
+}
+
+func formatReviewAttempt(attempt Attempt) string {
+	marker := reviewMarker(attempt)
+	word := formatReviewWord(attempt)
+	if !attempt.Slow {
+		return marker + " " + word
+	}
+	return marker + " " + word + "(" + formatSeconds(attempt.Duration) + ")"
+}
+
+func reviewMarker(attempt Attempt) string {
+	marker := ""
+	if !attempt.Correct {
+		marker += ansiRed + "✗" + ansiReset
+	}
+	if attempt.Slow {
+		slowColor := ansiYellow
+		slowMarker := "~"
+		if attempt.ExtraSlow {
+			slowColor = ansiOrange
+			slowMarker = "~~"
+		}
+		marker += slowColor + slowMarker + ansiReset
+	}
+	return marker
+}
+
+func formatReviewWord(attempt Attempt) string {
+	color := attemptColor(attempt)
+	mismatches := singleLetterMismatches(attempt)
+	targetPositions := make(map[int]bool, len(mismatches))
+	enteredPositions := make(map[int]bool, len(mismatches))
+	for _, mismatch := range mismatches {
+		targetPositions[mismatch.Position] = true
+		enteredPositions[mismatch.Position] = true
+	}
+	target := underlinePositions(attempt.Target, targetPositions, color)
+	if attempt.Correct {
+		return target
+	}
+	entered := underlinePositions(attempt.Entered, enteredPositions, color)
+	return target + "/" + entered
+}
+
+func underlinePositions(word string, positions map[int]bool, color string) string {
+	var output strings.Builder
+	output.WriteString(color)
+	for position, runeValue := range []rune(word) {
+		if positions[position] {
+			output.WriteString(ansiUnderline)
+		}
+		output.WriteRune(runeValue)
+		if positions[position] {
+			output.WriteString(ansiUnderlineOff)
+			output.WriteString(color)
+		}
+	}
+	output.WriteString(ansiReset)
+	return output.String()
 }
 
 func formatThresholdMetric(value, threshold float64, format string) string {

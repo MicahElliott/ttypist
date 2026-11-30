@@ -173,8 +173,12 @@ Acc: 94% (47/50)
 When timing crosses the configured slow-word threshold, the `Wrong / slow`
 section includes each affected word and its elapsed seconds. Extra slow words
 are orange, ordinary slow words are yellow, and incorrect slow words are
-purple. Slow correct words remain visibly distinct from incorrect words while
+red. Slow correct words remain visibly distinct from incorrect words while
 typing.
+The review markers are `✗` for wrong, `~` for slow, and `~~` for extra slow;
+wrong-only entries do not show elapsed time. When an incorrect entry differs
+from its target by exactly one substituted rune, both differing runes are
+underlined. Ambiguous edits such as transpositions remain unclassified.
 
 The review practice round presents unique wrong or slow target words repeatedly
 in a randomized free-form input. It is untimed, accepts the same editing keys,

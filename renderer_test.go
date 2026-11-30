@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"math/rand"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -158,6 +159,45 @@ func TestPracticeIncludesSlowCorrectWords(t *testing.T) {
 	}
 }
 
+func TestSingleLetterMismatchesOnlyClassifiesOneSubstitution(t *testing.T) {
+	got := singleLetterMismatches(Attempt{Target: "man", Entered: "han"})
+	if want := []LetterMismatch{{Position: 0, Target: 'm', Entered: 'h'}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("single substitution = %+v, want %+v", got, want)
+	}
+	if got := singleLetterMismatches(Attempt{Target: "four", Entered: "foru"}); got != nil {
+		t.Fatalf("transposition = %+v, want no classification", got)
+	}
+	if got := singleLetterMismatches(Attempt{Target: "man", Entered: "bad"}); got != nil {
+		t.Fatalf("multiple substitutions = %+v, want no classification", got)
+	}
+}
+
+func TestMissedTargetLettersAreUniqueAndOrdered(t *testing.T) {
+	attempts := []Attempt{
+		{Target: "man", Entered: "han"},
+		{Target: "men", Entered: "met"},
+		{Target: "four", Entered: "foru"},
+		{Target: "map", Entered: "nap"},
+	}
+	if got, want := missedTargetLetters(attempts), []rune{'m', 'n'}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("missed target letters = %q, want %q", string(got), string(want))
+	}
+}
+
+func TestWrongWordsDoNotShowTimingAndSubstitutionsAreUnderlined(t *testing.T) {
+	var output bytes.Buffer
+	printSessionSummary(&output, &Session{attempts: []Attempt{
+		{Target: "man", Entered: "han", Correct: false, Duration: time.Second},
+	}})
+	text := output.String()
+	if strings.Contains(text, "(1)") {
+		t.Fatalf("wrong but not slow word has timing: %q", text)
+	}
+	if !strings.Contains(text, ansiUnderline+"m"+ansiUnderlineOff) || !strings.Contains(text, ansiUnderline+"h"+ansiUnderlineOff) {
+		t.Fatalf("substitution letters are not underlined: %q", text)
+	}
+}
+
 func TestMissedWordPracticeIsUntimedAndEndsOnReturn(t *testing.T) {
 	attempts := []Attempt{{Target: "when"}, {Target: "from"}}
 	var output bytes.Buffer
@@ -217,7 +257,7 @@ func TestPracticeInputRedrawClearsWrappedRows(t *testing.T) {
 	}
 }
 
-func TestPrintSessionSummaryKeepsMissesAtColumnZero(t *testing.T) {
+func TestPrintSessionSummaryUsesCompactWrongMarkers(t *testing.T) {
 	base := time.Unix(0, 0)
 	config := DefaultTimingConfig()
 	config.SlowPerRune = 10 * time.Second
@@ -235,7 +275,7 @@ func TestPrintSessionSummaryKeepsMissesAtColumnZero(t *testing.T) {
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "\r\nWrong / slow:\r\n\x1b[31mone/nrhe(1)\x1b[0m \x1b[31mtwo/twheh(1)\x1b[0m\r\n\r\n"; !strings.HasPrefix(got, want) {
+	if got, want := output.String(), "\r\nWrong / slow:\r\n\x1b[31m✗\x1b[0m \x1b[31mone\x1b[0m/\x1b[31mnrhe\x1b[0m   \x1b[31m✗\x1b[0m \x1b[31mtwo\x1b[0m/\x1b[31mtwheh\x1b[0m\r\n\r\n"; !strings.HasPrefix(got, want) {
 		t.Fatalf("summary misses = %q, want prefix %q", got, want)
 	}
 }
@@ -264,7 +304,7 @@ func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "Wrong / slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.52)\x1b[0m\r\n"; !strings.Contains(got, want) {
+	if got, want := output.String(), "Wrong / slow:\r\n\x1b[33m~\x1b[0m \x1b[33msame\x1b[0m(.26)   \x1b[31m✗\x1b[0m\x1b[38;5;208m~~\x1b[0m \x1b[31mwhich\x1b[0m/\x1b[31mwho\x1b[0m(.52)\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("summary slow words = %q, want substring %q", got, want)
 	}
 	if strings.Contains(output.String(), "Missed:") || strings.Contains(output.String(), "Slow:") {
@@ -293,8 +333,8 @@ func TestAttemptColorsDistinguishSlowAndWrong(t *testing.T) {
 	if got := attemptColor(Attempt{Correct: false}); got != ansiRed {
 		t.Fatalf("wrong color = %q, want red", got)
 	}
-	if got := attemptColor(Attempt{Correct: false, Slow: true}); got != ansiPurple {
-		t.Fatalf("wrong and slow color = %q, want purple", got)
+	if got := attemptColor(Attempt{Correct: false, Slow: true}); got != ansiRed {
+		t.Fatalf("wrong and slow color = %q, want red", got)
 	}
 	if got := attemptColor(Attempt{Correct: true, Slow: true, ExtraSlow: true}); got != ansiOrange {
 		t.Fatalf("extra slow color = %q, want orange", got)
