@@ -163,6 +163,39 @@ func TestPTYPracticeWaitsForExplicitFinish(t *testing.T) {
 	}
 }
 
+func TestPTYOffersMissedLetterPatternRound(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	if err := os.WriteFile(dictionary, []byte("1\t1\tman\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pty := startPTY(t, "--dict", dictionary, "--nwords", "1", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "han ")
+	pty.waitFor(t, "Type these review words")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Practice: 0 words, 0 correct.")
+	pty.waitFor(t, "Missed target letters: M")
+	pty.waitFor(t, "Press <P> for a letter-pattern drill")
+	pty.write(t, "p")
+	pty.waitFor(t, "· PATTERNS")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "man ")
+	pty.waitFor(t, "Test of 1 words")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("letter pattern process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("letter pattern output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()

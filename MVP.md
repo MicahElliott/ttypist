@@ -73,7 +73,7 @@ target word length. The selected threshold and timing mode belong in the saved
 session metadata.
 
 A word at least twice over its slow-word threshold is extra slow and is shown
-in orange. Other slow words are yellow; incorrect slow words are purple.
+in orange. Other slow words are yellow; incorrect words are red.
 
 Session metrics are:
 
@@ -161,9 +161,7 @@ with wrong words shown as target/entered, for example:
 
 ```text
 Wrong / slow:
-did/didi(1.0)
-will/ewill(.8)
-year/yeah(.4)
+✗ did/didi   ✗~ will/ewill(.8)   ~ year(.4)
 
 Test of 50 words took 40 seconds.
 WPM: 73.7 (raw: 79.2)
@@ -187,6 +185,12 @@ entered words matched a review word. Its repetition weighting favors wrong and
 slow words, then wrong words, then really slow words, then slow words.
 Four-rune fragments are optional and can be enabled with
 `--practice-chunks`.
+
+When a wrong word has exactly one substituted target letter, the review
+underlines the target and entered letters and offers a `P` prompt for an
+optional timed `patterns` round using dictionary words containing those missed
+letters. The supplemental round is recorded as a `patterns` session and does
+not affect the enclosing course band or level.
 
 ## Executable acceptance scenarios
 
@@ -242,6 +246,10 @@ Given a completed session with missed or slow targets, the renderer presents
 those targets and optional four-rune fragments in randomized order, accepts
 free-form input without affecting session timing, and ends on Return or `Ctrl-C`
 with a practice result.
+
+Given a wrong word with one substituted letter, the review identifies the
+missed target letter and offers a letter-pattern round. The selected pattern
+round uses matching dictionary words and is persisted independently.
 
 ## Implementation sequence
 

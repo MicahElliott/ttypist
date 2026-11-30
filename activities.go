@@ -48,9 +48,10 @@ func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 			TargetWPM:   options.targetWPM,
 			Penalty:     time.Duration(options.penaltySeconds * float64(time.Second)),
 		},
-		MinWPM:         options.minWPM,
-		MinAccuracy:    options.minAccuracy,
-		PracticeChunks: options.practiceChunks,
+		MinWPM:              options.minWPM,
+		MinAccuracy:         options.minAccuracy,
+		PracticeChunks:      options.practiceChunks,
+		OfferLetterPatterns: true,
 	}
 }
 

@@ -182,6 +182,11 @@ func runTrainingRound(targets []string, config InteractiveConfig, meta roundMeta
 	result := TrainingRoundResult{}
 	config.RoundResult = &result
 	err := runInteractiveWithConfig(targets, config, in, out)
+	if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
+		if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
+			return result, patternErr
+		}
+	}
 	return result, err
 }
 

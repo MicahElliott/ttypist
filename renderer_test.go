@@ -280,6 +280,29 @@ func TestPrintSessionSummaryUsesCompactWrongMarkers(t *testing.T) {
 	}
 }
 
+func TestReviewLinesKeepMarkedWordsTogether(t *testing.T) {
+	attempts := []Attempt{
+		{Target: "man", Entered: "han"},
+		{Target: "which", Entered: "who", Slow: true, ExtraSlow: true, Duration: 520 * time.Millisecond},
+		{Target: "same", Correct: true, Slow: true, Duration: 260 * time.Millisecond},
+	}
+	lines := reviewLines(attempts, 25)
+	if len(lines) != 3 {
+		t.Fatalf("review lines = %d, want one line per marked word: %q", len(lines), lines)
+	}
+	for index, line := range lines {
+		if strings.Count(line, "\r\n") != 0 {
+			t.Fatalf("review line %d contains a line break: %q", index, line)
+		}
+	}
+	if !strings.Contains(lines[0], "man") || strings.Contains(lines[0], "which") {
+		t.Fatalf("first review line = %q, want only first word unit", lines[0])
+	}
+	if !strings.Contains(lines[1], "which") || strings.Contains(lines[1], "same") {
+		t.Fatalf("second review line = %q, want only second word unit", lines[1])
+	}
+}
+
 func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 	base := time.Unix(0, 0)
 	config := DefaultTimingConfig()

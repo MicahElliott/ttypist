@@ -44,17 +44,18 @@ const (
 )
 
 type InteractiveConfig struct {
-	Timing         TimingConfig
-	MinWPM         float64
-	MinAccuracy    float64
-	PracticeChunks bool
-	Selection      SessionSelection
-	Store          SessionStore
-	RoundResult    *TrainingRoundResult
+	Timing              TimingConfig
+	MinWPM              float64
+	MinAccuracy         float64
+	PracticeChunks      bool
+	OfferLetterPatterns bool
+	Selection           SessionSelection
+	Store               SessionStore
+	RoundResult         *TrainingRoundResult
 }
 
 func DefaultInteractiveConfig() InteractiveConfig {
-	return InteractiveConfig{Timing: DefaultTimingConfig()}
+	return InteractiveConfig{Timing: DefaultTimingConfig(), OfferLetterPatterns: true}
 }
 
 func captureRoundResult(config InteractiveConfig, session *Session) {
@@ -544,11 +545,9 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 	}
 	if len(wrongSlow) > 0 {
 		fmt.Fprint(out, "Wrong / slow:\r\n")
-		words := make([]string, 0, len(wrongSlow))
-		for _, attempt := range wrongSlow {
-			words = append(words, formatReviewAttempt(attempt))
+		for _, line := range reviewLines(wrongSlow, terminalColumns(out)) {
+			fmt.Fprintf(out, "%s\r\n", line)
 		}
-		fmt.Fprintf(out, "%s\r\n", strings.Join(words, "   "))
 	}
 	fmt.Fprint(out, "\r\n")
 	metrics := session.Metrics(time.Now())
@@ -561,6 +560,58 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 	accuracy := formatThresholdMetric(metrics.Accuracy, minAccuracy, "%.0f%%")
 	fmt.Fprintf(out, "WPM: %s (raw: %.1f)\r\n", wpm, metrics.RawWPM)
 	fmt.Fprintf(out, "Acc: %s (%d/%d)\r\n", accuracy, metrics.Correct, metrics.Attempted)
+}
+
+func reviewLines(attempts []Attempt, columns int) []string {
+	if columns < 1 {
+		columns = 80
+	}
+	lines := make([]string, 0, len(attempts))
+	current := ""
+	currentWidth := 0
+	for _, attempt := range attempts {
+		entry := formatReviewAttempt(attempt)
+		entryWidth := reviewAttemptWidth(attempt)
+		if current != "" && currentWidth+3+entryWidth > columns {
+			lines = append(lines, current)
+			current = ""
+			currentWidth = 0
+		}
+		if current == "" {
+			current = entry
+			currentWidth = entryWidth
+			continue
+		}
+		current += "   " + entry
+		currentWidth += 3 + entryWidth
+	}
+	if current != "" {
+		lines = append(lines, current)
+	}
+	return lines
+}
+
+func reviewAttemptWidth(attempt Attempt) int {
+	width := 1 // separator between the marker and the word
+	if !attempt.Correct {
+		width++ // ✗
+	}
+	if attempt.Slow {
+		if attempt.ExtraSlow {
+			width += 2 // ~~
+		} else {
+			width++ // ~
+		}
+	}
+	width += utf8.RuneCountInString(attempt.Target)
+	if !attempt.Correct {
+		width++ // /
+		width += utf8.RuneCountInString(attempt.Entered)
+	}
+	if attempt.Slow {
+		width += utf8.RuneCountInString("(" + formatSeconds(attempt.Duration) + ")")
+	}
+	return width
 }
 
 func attemptColor(attempt Attempt) string {
