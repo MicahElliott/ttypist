@@ -58,7 +58,7 @@ func patternsCommand(in *os.File, out io.Writer) *cli.Command {
 	defaults := defaultCLIOptions()
 	defaults.patternText = magicPattern
 	return activityCommand(
-		"patterns", []string{"magic"}, "practice keyboard patterns", defaults, "[words...]", nil,
+		in, "patterns", []string{"magic"}, "practice keyboard patterns", defaults, "[words...]", nil,
 		runCommandAction(in, out, "patterns", resolveTargets),
 	)
 }
@@ -67,7 +67,7 @@ func longestCommand(in *os.File, out io.Writer) *cli.Command {
 	defaults := defaultCLIOptions()
 	defaults.pool = longestPool
 	return activityCommand(
-		"longest", nil, "practice the longest frequent words", defaults, "", nil,
+		in, "longest", nil, "practice the longest frequent words", defaults, "", nil,
 		runCommandAction(in, out, "longest", resolveLongestTargets),
 	)
 }
@@ -92,6 +92,7 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 			return cli.Exit(errors.New("workup accepts dictionary options but no --input or positional words"), 1)
 		}
 
+		summary := trainingSummary{Activity: "workup"}
 		for bandStart := start; ; bandStart += size {
 			bandEnd := bandStart + size - 1
 			if bandEnd > end {
@@ -99,7 +100,6 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 			}
 			bandOptions := options
 			bandOptions.pool = fmt.Sprintf("%d-%d", bandStart, bandEnd)
-			fmt.Fprintf(out, "\r\nWork-up band %s\r\n", bandOptions.pool)
 			for retry := 0; ; retry++ {
 				bandOptions.seed = retrySeed(options.seed, retry)
 				targets, err := resolveTargets(bandOptions, nil)
@@ -107,12 +107,25 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 					return cli.Exit(err, 1)
 				}
 				config := interactiveConfig(bandOptions, "workup")
-				err = runInteractiveWithConfig(targets, config, in, out)
+				result, err := runTrainingRound(targets, config, roundMetadata{
+					Activity:    "workup",
+					Attempt:     retry + 1,
+					Detail:      "BAND " + bandOptions.pool,
+					TargetWPM:   options.minWPM,
+					MinAccuracy: options.minAccuracy,
+				}, in, out)
+				summary.add(result)
 				if errors.Is(err, ErrSessionInterrupted) {
-					return nil
+					return showTrainingEnd(in, out, summary)
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					fmt.Fprint(out, "\r\nRepeat this band with a new target set to continue.\r\n")
+					continueRound, promptErr := waitForNextRound(in, out, "repeat this band with a new target set", false)
+					if promptErr != nil {
+						return promptErr
+					}
+					if !continueRound {
+						return showTrainingEnd(in, out, summary)
+					}
 					continue
 				}
 				if err != nil {
@@ -121,12 +134,19 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 				break
 			}
 			if bandEnd == end {
-				break
+				summary.Completed = true
+				return showTrainingEnd(in, out, summary)
+			}
+			continueRound, promptErr := waitForNextRound(in, out, "the next band", true)
+			if promptErr != nil {
+				return promptErr
+			}
+			if !continueRound {
+				return showTrainingEnd(in, out, summary)
 			}
 		}
-		return nil
 	}
-	return activityCommand("workup", nil, "progress through dictionary rank bands", defaults, "", extraFlags, action)
+	return activityCommand(in, "workup", nil, "progress through dictionary rank bands", defaults, "", extraFlags, action)
 }
 
 func keybrCommand(in *os.File, out io.Writer) *cli.Command {
@@ -148,11 +168,11 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 			return cli.Exit(errors.New("keybr accepts dictionary options but no --input or positional words"), 1)
 		}
 
+		summary := trainingSummary{Activity: "keybr"}
 		letters := keybrBaseLetters + keybrProgression[:start]
 		for index := start; index < len(keybrProgression); index++ {
 			newLetter := rune(keybrProgression[index])
 			letters += string(newLetter)
-			fmt.Fprintf(out, "\r\nKeybr level %d: new letter %q\r\n", index+1, newLetter)
 			for retry := 0; ; retry++ {
 				levelOptions := options
 				levelOptions.seed = retrySeed(options.seed, retry)
@@ -174,12 +194,25 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 					}
 				}
 				config := interactiveConfig(levelOptions, "keybr")
-				err = runInteractiveWithConfig(targets, config, in, out)
+				result, err := runTrainingRound(targets, config, roundMetadata{
+					Activity:    "keybr",
+					Attempt:     retry + 1,
+					Detail:      fmt.Sprintf("LEVEL %d · NEW %q", index+1, newLetter),
+					TargetWPM:   options.minWPM,
+					MinAccuracy: options.minAccuracy,
+				}, in, out)
+				summary.add(result)
 				if errors.Is(err, ErrSessionInterrupted) {
-					return nil
+					return showTrainingEnd(in, out, summary)
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					fmt.Fprint(out, "\r\nRepeat this level with a new target set to continue.\r\n")
+					continueRound, promptErr := waitForNextRound(in, out, "repeat this level with a new target set", false)
+					if promptErr != nil {
+						return promptErr
+					}
+					if !continueRound {
+						return showTrainingEnd(in, out, summary)
+					}
 					continue
 				}
 				if err != nil {
@@ -187,10 +220,21 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 				}
 				break
 			}
+			if index == len(keybrProgression)-1 {
+				summary.Completed = true
+				return showTrainingEnd(in, out, summary)
+			}
+			continueRound, promptErr := waitForNextRound(in, out, "the next keybr level", true)
+			if promptErr != nil {
+				return promptErr
+			}
+			if !continueRound {
+				return showTrainingEnd(in, out, summary)
+			}
 		}
-		return nil
+		return showTrainingEnd(in, out, summary)
 	}
-	return activityCommand("keybr", nil, "progress through keyboard letters", defaults, "", extraFlags, action)
+	return activityCommand(in, "keybr", nil, "progress through keyboard letters", defaults, "", extraFlags, action)
 }
 
 func drillCommand(in *os.File, out io.Writer) *cli.Command {
@@ -214,15 +258,29 @@ func drillCommand(in *os.File, out io.Writer) *cli.Command {
 			return cli.Exit(err, 2)
 		}
 		config := interactiveConfig(options, "drill")
-		if err := runInteractiveWithConfig(targets, config, in, out); err != nil {
+		result, err := runTrainingRound(targets, config, roundMetadata{
+			Activity:    "drill",
+			Attempt:     1,
+			Detail:      "LETTERS " + options.drillLetters,
+			TargetWPM:   options.minWPM,
+			MinAccuracy: options.minAccuracy,
+		}, in, out)
+		summary := trainingSummary{Activity: "drill", Completed: result.Status == SessionCompleted && err == nil}
+		summary.add(result)
+		if err != nil {
 			if errors.Is(err, ErrSessionInterrupted) {
-				return nil
+				return showTrainingEnd(in, out, summary)
+			}
+			if errors.Is(err, ErrThresholdNotMet) {
+				if endErr := showTrainingEnd(in, out, summary); endErr != nil {
+					return endErr
+				}
 			}
 			return cli.Exit(err, 1)
 		}
-		return nil
+		return showTrainingEnd(in, out, summary)
 	}
-	return activityCommand("drill", nil, "practice random letter groups", defaults, "", extraFlags, action)
+	return activityCommand(in, "drill", nil, "practice random letter groups", defaults, "", extraFlags, action)
 }
 
 func retrySeed(seed int64, retry int) int64 {

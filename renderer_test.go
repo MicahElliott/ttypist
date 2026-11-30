@@ -235,7 +235,7 @@ func TestPrintSessionSummaryKeepsMissesAtColumnZero(t *testing.T) {
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "\r\nMissed:\r\n\x1b[31mnrhe \x1b[0m -> one\r\n\x1b[31mtwheh\x1b[0m -> two\r\n\r\n"; !strings.HasPrefix(got, want) {
+	if got, want := output.String(), "\r\nWrong / slow:\r\n\x1b[31mone/nrhe(1)\x1b[0m \x1b[31mtwo/twheh(1)\x1b[0m\r\n\r\n"; !strings.HasPrefix(got, want) {
 		t.Fatalf("summary misses = %q, want prefix %q", got, want)
 	}
 }
@@ -264,11 +264,11 @@ func TestPrintSessionSummaryShowsSlowWordsInMilliseconds(t *testing.T) {
 
 	var output bytes.Buffer
 	printSessionSummary(&output, session)
-	if got, want := output.String(), "Slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.52)\x1b[0m\r\n"; !strings.Contains(got, want) {
+	if got, want := output.String(), "Wrong / slow:\r\n\x1b[33msame(.26)\x1b[0m \x1b[35mwhich/who(.52)\x1b[0m\r\n"; !strings.Contains(got, want) {
 		t.Fatalf("summary slow words = %q, want substring %q", got, want)
 	}
-	if !strings.Contains(output.String(), "Missed:\r\n\x1b[35mwho\x1b[0m -> which\r\n\r\nSlow:\r\n") {
-		t.Fatalf("summary sections = %q, want blank line between sections", output.String())
+	if strings.Contains(output.String(), "Missed:") || strings.Contains(output.String(), "Slow:") {
+		t.Fatalf("summary has obsolete sections = %q", output.String())
 	}
 	if strings.Contains(output.String(), "who(.22)\r\n\r\n\r\nTest") {
 		t.Fatalf("summary has too many blank lines before test: %q", output.String())

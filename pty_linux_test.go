@@ -52,11 +52,14 @@ func TestPTYCompletionAdvancesPromptAndRestoresTerminal(t *testing.T) {
 	pty := startPTYWithSize(t, 20, "--min-wpm", "0", "--min-accuracy", "0", "one", "two", "three", "four", "five")
 	defer pty.close()
 
+	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "one two three four ")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "five ")
 	pty.waitFor(t, "Test of 5 words")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -74,9 +77,12 @@ func TestPTYTypeSubcommandCompletesAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "type", "--min-wpm", "0", "--min-accuracy", "0", "one")
 	defer pty.close()
 
+	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "one ")
 	pty.waitFor(t, "Test of 1 words")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -87,13 +93,40 @@ func TestPTYTypeSubcommandCompletesAndRestoresTerminal(t *testing.T) {
 	}
 }
 
+func TestPTYFinalScreenOffersStats(t *testing.T) {
+	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "one ")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "s")
+	pty.waitFor(t, "STATS")
+	pty.waitFor(t, "Press <ENTER> to return")
+	pty.write(t, "\r")
+	pty.waitFor(t, "TRAINING SUMMARY")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("stats screen process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "Recent sessions") {
+		t.Fatalf("stats screen output = %q, want recent sessions", output)
+	}
+}
+
 func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one", "two")
 	defer pty.close()
 
+	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -111,12 +144,15 @@ func TestPTYPracticeWaitsForExplicitFinish(t *testing.T) {
 	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one")
 	defer pty.close()
 
+	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "two ")
 	pty.waitFor(t, "Type these review words")
 	pty.write(t, "one one ")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Practice: 2 words, 2 correct.")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -131,10 +167,14 @@ func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()
 
-	pty.waitFor(t, "Keybr level 1")
+	pty.waitFor(t, "╻┏ ┏━╸")
+	pty.begin(t)
+	pty.waitFor(t, "LEVEL 1")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -149,10 +189,13 @@ func TestPTYDrillStartsAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "drill", "--letters", "et", "--stage", "1", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()
 
-	pty.waitFor(t, "Random letter-group drills")
+	pty.begin(t)
+	pty.waitFor(t, "LETTERS et")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
+	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.write(t, "\r")
 
 	output, err := pty.finish()
 	if err != nil {
@@ -267,6 +310,12 @@ func (p *testPTY) write(t *testing.T, input string) {
 	if _, err := p.master.Write([]byte(input)); err != nil {
 		t.Fatalf("write PTY input %q: %v", input, err)
 	}
+}
+
+func (p *testPTY) begin(t *testing.T) {
+	t.Helper()
+	p.waitFor(t, "Press <ENTER> to begin test")
+	p.write(t, "\r")
 }
 
 func (p *testPTY) finish() (string, error) {

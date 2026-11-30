@@ -25,6 +25,9 @@ const (
 	ansiItalic = "\x1b[3m"
 	ansiReset  = "\x1b[0m"
 	ansiClear  = "\x1b[2K"
+	ansiBarBG  = "\x1b[48;5;236m"
+	ansiCyan   = "\x1b[36m"
+	ansiBlue   = "\x1b[34m"
 )
 
 var errInputClosed = errors.New("input closed")
@@ -45,10 +48,21 @@ type InteractiveConfig struct {
 	PracticeChunks bool
 	Selection      SessionSelection
 	Store          SessionStore
+	RoundResult    *TrainingRoundResult
 }
 
 func DefaultInteractiveConfig() InteractiveConfig {
 	return InteractiveConfig{Timing: DefaultTimingConfig()}
+}
+
+func captureRoundResult(config InteractiveConfig, session *Session) {
+	if config.RoundResult == nil {
+		return
+	}
+	config.RoundResult.Targets = session.Targets()
+	config.RoundResult.Attempts = session.Attempts()
+	config.RoundResult.Metrics = session.Metrics(time.Now())
+	config.RoundResult.Status = session.Status()
 }
 
 // runInteractive renders a static target paragraph followed by append-only
@@ -78,7 +92,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 	}
 	defer term.Restore(int(in.Fd()), oldState)
 
-	fmt.Fprint(out, "Start typing to begin test, Ctrl-C to exit.\r\n\r\n")
+	fmt.Fprint(out, "Start typing to begin timed speed/accuracy test.\r\n\r\n")
 	printTargetParagraph(out, targets, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 	lineIndex := 0
@@ -89,6 +103,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		if err != nil {
 			if errors.Is(err, errInputClosed) {
 				session.abort(time.Now())
+				captureRoundResult(config, session)
 				if err := persistSession(store, session, config); err != nil {
 					return err
 				}
@@ -106,6 +121,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		if input.Kind == InputCtrlC {
 			fmt.Fprint(out, "\r\n")
 			printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
+			captureRoundResult(config, session)
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
@@ -123,6 +139,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
+			captureRoundResult(config, session)
 			practice := practiceAttempts(session)
 			if len(practice) > 0 {
 				if err := runMissedWordPracticeWithOptions(out, reader, width, practice, config.PracticeChunks, len(session.Targets()), nil); err != nil {
@@ -177,12 +194,16 @@ func checkCompletionThresholds(metrics Metrics, config InteractiveConfig) error 
 }
 
 func terminalPromptWidth(out io.Writer) int {
+	return promptWidth(terminalColumns(out))
+}
+
+func terminalColumns(out io.Writer) int {
 	if file, ok := out.(*os.File); ok {
 		if columns, _, err := term.GetSize(int(file.Fd())); err == nil {
-			return promptWidth(columns)
+			return columns
 		}
 	}
-	return 77
+	return 80
 }
 
 func promptWidth(columns int) int {
@@ -354,7 +375,7 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 		valid[word] = true
 	}
 
-	fmt.Fprint(out, "\r\nType these review words (untimed; Return or Ctrl-C to finish):\r\n")
+	fmt.Fprint(out, "\r\nType these review words (untimed freestyle; Return or Ctrl-C to finish):\r\n")
 	printTargetParagraph(out, words, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 
@@ -513,34 +534,16 @@ func printSessionSummary(out io.Writer, session *Session) {
 func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, minAccuracy float64) {
 	fmt.Fprint(out, "\r\n")
 	attempts := session.Attempts()
-	misses := make([]Attempt, 0)
-	slow := make([]Attempt, 0)
-	maxMissedWidth := 0
+	wrongSlow := make([]Attempt, 0)
 	for _, attempt := range attempts {
-		if !attempt.Correct {
-			misses = append(misses, attempt)
-			if width := utf8.RuneCountInString(attempt.Entered); width > maxMissedWidth {
-				maxMissedWidth = width
-			}
-		}
-		if attempt.Slow {
-			slow = append(slow, attempt)
+		if !attempt.Correct || attempt.Slow {
+			wrongSlow = append(wrongSlow, attempt)
 		}
 	}
-	if len(misses) > 0 {
-		fmt.Fprint(out, "Missed:\r\n")
-		for _, attempt := range misses {
-			entered := padRight(attempt.Entered, maxMissedWidth)
-			fmt.Fprintf(out, "%s%s%s -> %s\r\n", attemptColor(attempt), entered, ansiReset, attempt.Target)
-		}
-	}
-	if len(slow) > 0 {
-		if len(misses) > 0 {
-			fmt.Fprint(out, "\r\n")
-		}
-		fmt.Fprint(out, "Slow:\r\n")
-		words := make([]string, 0, len(slow))
-		for _, attempt := range slow {
+	if len(wrongSlow) > 0 {
+		fmt.Fprint(out, "Wrong / slow:\r\n")
+		words := make([]string, 0, len(wrongSlow))
+		for _, attempt := range wrongSlow {
 			word := attempt.Target
 			if !attempt.Correct {
 				word += "/" + attempt.Entered

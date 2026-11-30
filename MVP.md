@@ -14,8 +14,8 @@ The MVP includes:
 - terminal-width rendering with a static target paragraph and aligned input;
 - printable input, Backspace, `Ctrl-W`, `Ctrl-C`, and clean terminal restore;
 - per-word elapsed time, correctness, slow-word coloring, and session timing;
-- WPM, raw WPM, accuracy, missed-word pairs, and a post-session missed and
-  slow-word practice round;
+- WPM, raw WPM, accuracy, a combined wrong/slow review, and a post-session
+  practice round;
 - dictionary selection by rank range, regular expression, exclusions, custom
   dictionary, and supplied text;
 - local persistence of sessions and attempts;
@@ -23,9 +23,7 @@ The MVP includes:
 - command-line configuration and useful exit status for shell loops.
 
 The MVP does not include a menu-driven course system, adaptive strength
-calculation, per-letter statistics, mouse support, multiple user profiles, or
-the `keybr`, `workup`, `kbpatts`, and `longest` activities. Those activities
-should be able to use the same session engine later.
+calculation, per-letter statistics, mouse support, or multiple user profiles.
 
 ## Interaction contract
 
@@ -57,10 +55,14 @@ reset its timer; time spent correcting an entry is part of typing performance.
 The session timer starts with the first printable character and ends when the
 session completes or the user quits.
 
-Return is ignored during a session. `Ctrl-C` exits cleanly and restores the
-terminal. A completed session is the configured number of words, or the words
-supplied by a finite custom source. An early quit is saved as an interrupted
-session when it contains attempts.
+Return is ignored during a typing session. `Ctrl-C` exits that session cleanly
+and restores the terminal. The program shows a separate startup screen before
+each activity, then a one-line status bar for each round. After review practice
+ends, Return advances to the next band or level; `Ctrl-C` finishes the training
+run. The final summary offers the recorded stats screen. A completed session
+is the configured number of words, or the words supplied by a finite custom
+source. An early quit is saved as an interrupted session when it contains
+attempts.
 
 ## Timing and metrics
 
@@ -154,32 +156,31 @@ missed target words. It renders compact accuracy and penalized-WPM graphs with
 The Hardest words section includes both miss counts and delay counts for words
 that crossed the configured slow-word threshold.
 
-After a completed session, the summary shows each miss as entered text followed
-by the target, for example:
+After a completed session, the summary shows wrong and slow words together,
+with wrong words shown as target/entered, for example:
 
 ```text
-didi  -> did
-ewill -> will
-year  -> yeah
+Wrong / slow:
+did/didi(1.0)
+will/ewill(.8)
+year/yeah(.4)
 
 Test of 50 words took 40 seconds.
 WPM: 73.7 (raw: 79.2)
 Acc: 94% (47/50)
 ```
 
-When timing crosses the configured slow-word threshold, the summary also
-shows a `Slow` section with each affected word and its elapsed seconds. Extra
-slow words are orange, ordinary slow words are yellow, and incorrect slow
-words are purple.
-Incorrect words use `target/entered` in that section; correct words use the
-target text. Slow correct words remain visibly distinct from incorrect words
-while typing.
+When timing crosses the configured slow-word threshold, the `Wrong / slow`
+section includes each affected word and its elapsed seconds. Extra slow words
+are orange, ordinary slow words are yellow, and incorrect slow words are
+purple. Slow correct words remain visibly distinct from incorrect words while
+typing.
 
-The review practice round presents unique missed or slow target words repeatedly
+The review practice round presents unique wrong or slow target words repeatedly
 in a randomized free-form input. It is untimed, accepts the same editing keys,
 and ends only when the user presses Return or `Ctrl-C`. It reports how many
-entered words matched a review word. Its repetition weighting favors missed and
-slow words, then missed words, then extra-slow words, then ordinary slow words.
+entered words matched a review word. Its repetition weighting favors wrong and
+slow words, then wrong words, then really slow words, then slow words.
 Four-rune fragments are optional and can be enabled with
 `--practice-chunks`.
 
@@ -255,8 +256,8 @@ buildable and should add or update its acceptance tests.
   prompt advancement.
 - [x] Recheck the release gate and document the finished command examples.
 
-The keybr, work-up, keyboard-pattern, and longest-word activities come after
-the MVP release gate and reuse the same session engine.
+The keybr, work-up, keyboard-pattern, longest-word, and drill activities reuse
+the same session engine and round flow.
 
 ## Release gate
 

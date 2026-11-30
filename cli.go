@@ -293,6 +293,7 @@ func resolveTargets(options cliOptions, positional []string) ([]string, error) {
 
 func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
 	typeAction := runCommandAction(in, out, "type", resolveTargets)
+	typeActivityAction := activityAction(in, "type", typeAction)
 	configPath := ""
 	return &cli.Command{
 		Name:        "ttypist",
@@ -301,7 +302,7 @@ func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
 		ArgsUsage:   "[words...]",
 		Flags:       cliFlags(&configPath),
 		Commands: []*cli.Command{
-			activityCommand("type", []string{"t", "run", "r"}, "run a typing test", defaultCLIOptions(), "[words...]", nil, typeAction),
+			activityCommand(in, "type", []string{"t", "run", "r"}, "run a typing test", defaultCLIOptions(), "[words...]", nil, typeAction),
 			patternsCommand(in, out),
 			longestCommand(in, out),
 			workupCommand(in, out),
@@ -310,7 +311,7 @@ func newCLI(in *os.File, out, stderr io.Writer) *cli.Command {
 			statsCommand(out),
 			manCommand(),
 		},
-		Action:                 typeAction,
+		Action:                 typeActivityAction,
 		EnableShellCompletion:  true,
 		Suggest:                true,
 		UseShortOptionHandling: true,
@@ -353,7 +354,7 @@ func statsCommand(out io.Writer) *cli.Command {
 	}
 }
 
-func activityCommand(name string, aliases []string, usage string, defaults cliOptions, argsUsage string, extraFlags []cli.Flag, action cli.ActionFunc) *cli.Command {
+func activityCommand(in *os.File, name string, aliases []string, usage string, defaults cliOptions, argsUsage string, extraFlags []cli.Flag, action cli.ActionFunc) *cli.Command {
 	configPath := ""
 	flags := cliFlagsWithDefaults(&configPath, defaults)
 	flags = append(flags, extraFlags...)
@@ -364,24 +365,20 @@ func activityCommand(name string, aliases []string, usage string, defaults cliOp
 		ArgsUsage:          argsUsage,
 		Flags:              flags,
 		CustomHelpTemplate: activityHelpTemplate(),
-		Action:             activityAction(name, action),
+		Action:             activityAction(in, name, action),
 	}
 }
 
-func activityAction(name string, action cli.ActionFunc) cli.ActionFunc {
+func activityAction(in *os.File, name string, action cli.ActionFunc) cli.ActionFunc {
 	return func(ctx context.Context, command *cli.Command) error {
-		writeActivityBanner(command.Root().Writer, name)
+		if err := showActivityStartup(in, command.Root().Writer, name); err != nil {
+			if errors.Is(err, ErrSessionInterrupted) {
+				return nil
+			}
+			return err
+		}
 		return action(ctx, command)
 	}
-}
-
-func writeActivityBanner(out io.Writer, name string) {
-	banner, ok := activityBanners[name]
-	if !ok {
-		return
-	}
-	logo := formatActivityLogo(banner.logo)
-	fmt.Fprintf(out, "%s\r\n%s%s%s\r\n", logo, ansiItalic, banner.description, ansiReset)
 }
 
 func formatActivityLogo(logo string) string {
@@ -475,7 +472,29 @@ func runCommandAction(in *os.File, out io.Writer, activity string, resolve targe
 			return cli.Exit(err, 1)
 		}
 		config := interactiveConfig(options, activity)
-		if err := runInteractiveWithConfig(targets, config, in, out); err != nil {
+		meta := roundMetadata{
+			Activity:    activity,
+			Attempt:     1,
+			TargetWPM:   options.minWPM,
+			MinAccuracy: options.minAccuracy,
+		}
+		result, err := runTrainingRound(targets, config, meta, in, out)
+		summary := trainingSummary{Activity: activity}
+		summary.add(result)
+		summary.Completed = result.Status == SessionCompleted && err == nil
+		if errors.Is(err, ErrSessionInterrupted) {
+			return showTrainingEnd(in, out, summary)
+		}
+		if err == nil {
+			return showTrainingEnd(in, out, summary)
+		}
+		if errors.Is(err, ErrThresholdNotMet) {
+			if endErr := showTrainingEnd(in, out, summary); endErr != nil {
+				return endErr
+			}
+			return cli.Exit(err, 1)
+		}
+		if err != nil {
 			if errors.Is(err, ErrSessionInterrupted) {
 				return nil
 			}
