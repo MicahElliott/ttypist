@@ -128,8 +128,26 @@ func selectLetterPatternTargets(selection SessionSelection, patternText string) 
 	if err != nil {
 		return nil, err
 	}
+	candidateCount := 0
+	excluded := excludedWordSet(selection.Excluded)
+	for _, entry := range dictionary.Entries() {
+		if entry.Rank < poolStart || entry.Rank > poolEnd || !usableDictionaryWord(entry.Word) {
+			continue
+		}
+		if _, ok := excluded[entry.Word]; ok || !pattern.MatchString(entry.Word) {
+			continue
+		}
+		candidateCount++
+	}
+	if candidateCount == 0 {
+		return nil, ErrNotEnoughWords
+	}
+	count := selection.Count
+	if count > candidateCount {
+		count = candidateCount
+	}
 	return dictionary.Select(SelectionConfig{
-		Count:         selection.Count,
+		Count:         count,
 		PoolStart:     poolStart,
 		PoolEnd:       poolEnd,
 		Pattern:       pattern,
