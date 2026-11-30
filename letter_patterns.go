@@ -40,8 +40,6 @@ func offerLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundRes
 
 	patternConfig := config
 	patternConfig.OfferLetterPatterns = false
-	patternConfig.MinWPM = 0
-	patternConfig.MinAccuracy = 0
 	patternConfig.Selection.Activity = "patterns"
 	patternConfig.Selection.Pattern = patternText
 	patternConfig.Selection.Seed = retrySeed(config.Selection.Seed, 1)
