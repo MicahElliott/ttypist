@@ -74,15 +74,15 @@ func TestPracticeUsesUniqueMissedWordsRepeatedly(t *testing.T) {
 		{Target: "from"},
 	}
 	words := practiceWords(attempts, false, 0, rand.New(rand.NewSource(1)))
-	if len(words) != 8 {
-		t.Fatalf("practice words = %v, want eight words", words)
+	if len(words) != 6 {
+		t.Fatalf("practice words = %v, want six words", words)
 	}
 	counts := map[string]int{}
 	for _, word := range words {
 		counts[word]++
 	}
-	if counts["when"] != 4 || counts["from"] != 4 {
-		t.Fatalf("practice words = %v, want four repetitions of each target", words)
+	if counts["when"] != 3 || counts["from"] != 3 {
+		t.Fatalf("practice words = %v, want three repetitions of each target", words)
 	}
 	if strings.Join(words, " ") == "when when when when from from from from" {
 		t.Fatalf("practice words = %v, want randomized order", words)
@@ -91,8 +91,8 @@ func TestPracticeUsesUniqueMissedWordsRepeatedly(t *testing.T) {
 
 func TestPracticeAddsRandomFourRuneChunks(t *testing.T) {
 	words := practiceWords([]Attempt{{Target: "practice"}}, true, 0, rand.New(rand.NewSource(1)))
-	if len(words) != 12 {
-		t.Fatalf("practice words = %v, want four words and eight chunks", words)
+	if len(words) != 9 {
+		t.Fatalf("practice words = %v, want three words and six chunks", words)
 	}
 	fullWords := 0
 	chunks := 0
@@ -106,8 +106,43 @@ func TestPracticeAddsRandomFourRuneChunks(t *testing.T) {
 			t.Fatalf("practice word = %q, want full target or four-rune chunk", word)
 		}
 	}
-	if fullWords != 4 || chunks != 8 {
-		t.Fatalf("practice words = %v, want four full words and eight chunks", words)
+	if fullWords != 3 || chunks != 6 {
+		t.Fatalf("practice words = %v, want three full words and six chunks", words)
+	}
+}
+
+func TestPracticeWeightsWordsBySeverity(t *testing.T) {
+	attempts := []Attempt{
+		{Target: "missed-slow", Slow: true},
+		{Target: "missed"},
+		{Target: "really-slow", Correct: true, Slow: true, ExtraSlow: true},
+		{Target: "slow", Correct: true, Slow: true},
+	}
+	words := practiceWords(attempts, false, 0, rand.New(rand.NewSource(1)))
+	counts := map[string]int{}
+	for _, word := range words {
+		counts[word]++
+	}
+	for target, want := range map[string]int{
+		"missed-slow": 4,
+		"missed":      3,
+		"really-slow": 2,
+		"slow":        1,
+	} {
+		if counts[target] != want {
+			t.Fatalf("%s count = %d, want %d in %v", target, counts[target], want, words)
+		}
+	}
+}
+
+func TestPracticeUsesHighestSeverityForRepeatedTarget(t *testing.T) {
+	attempts := []Attempt{
+		{Target: "same"},
+		{Target: "same", Slow: true},
+	}
+	words := practiceWords(attempts, false, 0, rand.New(rand.NewSource(1)))
+	if len(words) != practiceMissedSlowWeight || strings.Count(strings.Join(words, " "), "same") != practiceMissedSlowWeight {
+		t.Fatalf("practice words = %v, want %d high-severity repetitions", words, practiceMissedSlowWeight)
 	}
 }
 

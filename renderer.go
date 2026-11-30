@@ -31,6 +31,13 @@ var errInputClosed = errors.New("input closed")
 var ErrThresholdNotMet = errors.New("completion threshold not met")
 var ErrSessionInterrupted = errors.New("session interrupted")
 
+const (
+	practiceSlowWeight       = 1
+	practiceExtraSlowWeight  = 2
+	practiceMissedWeight     = 3
+	practiceMissedSlowWeight = 4
+)
+
 type InteractiveConfig struct {
 	Timing         TimingConfig
 	MinWPM         float64
@@ -240,26 +247,45 @@ func practiceAttempts(session *Session) []Attempt {
 	return practice
 }
 
+func practiceWeight(attempt Attempt) int {
+	switch {
+	case !attempt.Correct && attempt.Slow:
+		return practiceMissedSlowWeight
+	case !attempt.Correct:
+		return practiceMissedWeight
+	case attempt.ExtraSlow:
+		return practiceExtraSlowWeight
+	default:
+		return practiceSlowWeight
+	}
+}
+
 func practiceWords(attempts []Attempt, includeChunks bool, maxWords int, random *rand.Rand) []string {
 	if random == nil {
 		random = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
 	uniqueTargets := make([]string, 0, len(attempts))
-	seen := make(map[string]bool)
+	targetWeights := make(map[string]int, len(attempts))
 	words := make([]string, 0, len(attempts)*12)
 	for _, attempt := range attempts {
-		if seen[attempt.Target] {
+		weight := practiceWeight(attempt)
+		if previous, ok := targetWeights[attempt.Target]; ok {
+			if weight > previous {
+				targetWeights[attempt.Target] = weight
+			}
 			continue
 		}
-		seen[attempt.Target] = true
+		targetWeights[attempt.Target] = weight
 		uniqueTargets = append(uniqueTargets, attempt.Target)
-		for repeat := 0; repeat < 4; repeat++ {
-			words = append(words, attempt.Target)
+	}
+	for _, target := range uniqueTargets {
+		for repeat := 0; repeat < targetWeights[target]; repeat++ {
+			words = append(words, target)
 		}
 		if includeChunks {
-			runes := []rune(attempt.Target)
+			runes := []rune(target)
 			if len(runes) >= 4 {
-				for repeat := 0; repeat < 8; repeat++ {
+				for repeat := 0; repeat < targetWeights[target]*2; repeat++ {
 					start := random.Intn(len(runes) - 3)
 					words = append(words, string(runes[start:start+4]))
 				}
@@ -270,10 +296,27 @@ func practiceWords(attempts []Attempt, includeChunks bool, maxWords int, random 
 	if maxWords <= 0 || len(words) <= maxWords {
 		return words
 	}
-	random.Shuffle(len(uniqueTargets), func(i, j int) { uniqueTargets[i], uniqueTargets[j] = uniqueTargets[j], uniqueTargets[i] })
-	if len(uniqueTargets) > maxWords {
-		return uniqueTargets[:maxWords]
+	targetSet := make(map[string]bool, len(uniqueTargets))
+	for _, target := range uniqueTargets {
+		targetSet[target] = true
 	}
+	if len(uniqueTargets) > maxWords {
+		selected := make([]string, 0, maxWords)
+		selectedSet := make(map[string]bool, maxWords)
+		for _, word := range words {
+			if !targetSet[word] || selectedSet[word] {
+				continue
+			}
+			selected = append(selected, word)
+			selectedSet[word] = true
+			if len(selected) == maxWords {
+				break
+			}
+		}
+		random.Shuffle(len(selected), func(i, j int) { selected[i], selected[j] = selected[j], selected[i] })
+		return selected
+	}
+	random.Shuffle(len(uniqueTargets), func(i, j int) { uniqueTargets[i], uniqueTargets[j] = uniqueTargets[j], uniqueTargets[i] })
 	selected := append([]string(nil), uniqueTargets...)
 	selectedCounts := make(map[string]int, len(selected))
 	for _, target := range selected {
