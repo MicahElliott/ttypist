@@ -18,15 +18,20 @@ func offerLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundRes
 		return nil
 	}
 
-	patternText, err := missedLettersPattern(letters)
-	if err != nil {
-		return nil
-	}
 	fmt.Fprintf(out, "\r\nMissed target letters: %s\r\n", strings.ToUpper(string(letters)))
-	fmt.Fprint(out, "Press <P> for a letter-pattern drill, <ENTER> to continue.\r\n")
+	fmt.Fprint(out, "Press <P> for a letter-pattern drill, or <ENTER> to continue.\r\n")
 	choice, err := readLetterPatternChoice(in)
 	if err != nil || choice != 'p' {
 		return err
+	}
+	return runLetterPatternRound(in, out, result, config, meta)
+}
+
+func runLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundResult, config InteractiveConfig, meta roundMetadata) error {
+	letters := missedTargetLetters(result.Attempts)
+	patternText, err := missedLettersPattern(letters)
+	if err != nil {
+		return nil
 	}
 
 	targets, err := selectLetterPatternTargets(config.Selection, patternText)

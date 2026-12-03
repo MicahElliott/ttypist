@@ -479,6 +479,11 @@ func runCommandAction(in *os.File, out io.Writer, activity string, resolve targe
 			MinAccuracy: options.minAccuracy,
 		}
 		result, err := runTrainingRound(targets, config, meta, in, out)
+		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
+			if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
+				err = patternErr
+			}
+		}
 		summary := trainingSummary{Activity: activity}
 		summary.add(result)
 		summary.Completed = result.Status == SessionCompleted && err == nil

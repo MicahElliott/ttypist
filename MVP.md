@@ -57,9 +57,12 @@ session completes or the user quits.
 
 Return is ignored during a typing session. `Ctrl-C` exits that session cleanly
 and restores the terminal. The program shows a separate startup screen before
-each activity, then a one-line status bar for each round. After review practice
-ends, Return advances to the next band or level; `Ctrl-C` finishes the training
-run. The final summary offers the recorded stats screen. A completed session
+each activity, then a one-line status bar for each round. Each completed round
+shows its result before optional review practice. After review practice, `P`
+starts a letter-pattern drill when missed letters are available, `R` repeats
+the band or level, `N` advances to the next one, and `Q` finishes training.
+`Ctrl-C` remains an immediate quit path. The final summary offers the recorded
+stats screen. A completed session
 is the configured number of words, or the words supplied by a finite custom
 source. An early quit is saved as an interrupted session when it contains
 attempts.

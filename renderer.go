@@ -21,6 +21,7 @@ const (
 	ansiYellow       = "\x1b[33m"
 	ansiOrange       = "\x1b[38;5;208m"
 	ansiPurple       = "\x1b[35m"
+	ansiWhite        = "\x1b[37m"
 	ansiBold         = "\x1b[1m"
 	ansiUnderline    = "\x1b[4m"
 	ansiUnderlineOff = "\x1b[24m"
@@ -139,6 +140,12 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		if session.Status() == SessionCompleted {
 			fmt.Fprint(out, "\r\n")
 			printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
+			thresholdErr := checkCompletionThresholds(session.Metrics(time.Now()), config)
+			if thresholdErr == nil {
+				fmt.Fprintf(out, "\r\n%sCONGRATS!%s\r\n", ansiGreen, ansiReset)
+			} else {
+				fmt.Fprintf(out, "\r\n%sSORRY.%s\r\n", ansiRed, ansiReset)
+			}
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
@@ -149,8 +156,8 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 					return err
 				}
 			}
-			if err := checkCompletionThresholds(session.Metrics(time.Now()), config); err != nil {
-				return err
+			if thresholdErr != nil {
+				return thresholdErr
 			}
 			return nil
 		}
@@ -378,7 +385,7 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 		valid[word] = true
 	}
 
-	fmt.Fprint(out, "\r\nType these review words (untimed freestyle; Return or Ctrl-C to finish):\r\n\r\n")
+	fmt.Fprint(out, "\r\nType these review words (untimed freestyle; <ENTER> or <CTRL-C> to finish):\r\n\r\n")
 	printTargetParagraph(out, words, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 

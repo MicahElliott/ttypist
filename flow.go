@@ -66,7 +66,7 @@ func showActivityStartup(in *os.File, out io.Writer, name string) error {
 	fmt.Fprintf(out, "%s\r\n", formatActivityLogo(banner.logo))
 	fmt.Fprint(out, "\r\n")
 	fmt.Fprintf(out, "%s%s%s\r\n", ansiItalic, banner.description, ansiReset)
-	fmt.Fprint(out, "Press <ENTER> to begin test, Ctrl-C to exit.\r\n")
+	fmt.Fprint(out, "Press <ENTER> to begin test, <CTRL-C> to exit.\r\n")
 	return waitForEnter(in)
 }
 
@@ -96,38 +96,19 @@ func waitForEnter(in *os.File) error {
 }
 
 func writeRoundBar(out io.Writer, meta roundMetadata, words int) {
-	parts := []barPart{
-		{ansiCyan, " TTYPIST "},
-		{ansiBlue, "· " + strings.ToUpper(meta.Activity) + " "},
-		{ansiGreen, fmt.Sprintf("· TRY %d ", meta.Attempt)},
-	}
-	if meta.Detail != "" {
-		parts = append(parts, barPart{ansiYellow, "· " + meta.Detail + " "})
-	}
-	parts = append(parts,
-		barPart{ansiOrange, fmt.Sprintf("· WPM ≥%.0f ", meta.TargetWPM)},
-		barPart{ansiPurple, fmt.Sprintf("· ACC ≥%.0f ", meta.MinAccuracy)},
-		barPart{ansiCyan, fmt.Sprintf("· WORDS %d ", words)},
-	)
 	columns := terminalColumns(out)
 	if columns < 1 {
 		columns = 80
 	}
-	if visibleBarWidth(parts) > columns && meta.Detail != "" {
-		parts[3].text = "· " + truncateBarText(meta.Detail, 12) + " "
-	}
-	if visibleBarWidth(parts) > columns && len(parts) > 3 {
-		parts[3].text = " "
-	}
-	if visibleBarWidth(parts) > columns {
-		parts = fitBarParts(parts, columns)
-	}
-	visible := visibleBarWidth(parts)
+	layout := chooseBarLayout(meta, words, columns)
 	var bar strings.Builder
 	bar.WriteString(ansiBarBG)
-	for _, part := range parts {
-		bar.WriteString(coloredBarPart(part.color, part.text))
-	}
+	writeBarGroup(&bar, layout.left)
+	bar.WriteString(strings.Repeat(" ", layout.centerStart-layout.leftWidth))
+	writeBarGroup(&bar, layout.center)
+	bar.WriteString(strings.Repeat(" ", layout.rightStart-layout.centerStart-layout.centerWidth))
+	writeBarGroup(&bar, layout.right)
+	visible := layout.rightStart + layout.rightWidth
 	if visible < columns {
 		bar.WriteString(strings.Repeat(" ", columns-visible))
 	}
@@ -139,6 +120,141 @@ func writeRoundBar(out io.Writer, meta roundMetadata, words int) {
 type barPart struct {
 	color string
 	text  string
+}
+
+type barLayout struct {
+	left, center, right     []barPart
+	leftWidth, centerWidth  int
+	centerStart, rightStart int
+	rightWidth              int
+}
+
+func chooseBarLayout(meta roundMetadata, words, columns int) barLayout {
+	leftVariants := [][]barPart{
+		identityBarParts(strings.ToUpper(meta.Activity)),
+		barParts(ansiBlue, strings.ToUpper(meta.Activity)),
+		barParts(ansiCyan, "TTYPIST"),
+		nil,
+	}
+	centerVariants := [][]barPart{
+		centerBarParts(meta, false),
+		centerBarParts(meta, true),
+	}
+	rightVariants := [][]barPart{
+		rightBarParts(meta, words, false),
+		rightBarParts(meta, words, true),
+		barParts(ansiOrange, fmt.Sprintf("W≥%.0f", meta.TargetWPM), ansiPurple, fmt.Sprintf("A≥%.0f", meta.MinAccuracy)),
+		nil,
+	}
+
+	for _, center := range centerVariants {
+		for _, left := range leftVariants {
+			for _, right := range rightVariants {
+				layout := makeBarLayout(left, center, right, columns)
+				if layoutFits(layout, columns) {
+					return layout
+				}
+			}
+		}
+	}
+
+	center := fitBarParts(centerVariants[len(centerVariants)-1], columns)
+	return makeBarLayout(nil, center, nil, columns)
+}
+
+func centerBarParts(meta roundMetadata, compact bool) []barPart {
+	try := fmt.Sprintf("TRY %d", meta.Attempt)
+	separator := " · "
+	if compact {
+		try = fmt.Sprintf("TRY%d", meta.Attempt)
+		separator = "·"
+	}
+	parts := barParts(ansiGreen, try)
+	if meta.Detail == "" {
+		return parts
+	}
+	parts = append(parts, barPart{ansiWhite, separator})
+	detailParts := strings.Split(meta.Detail, " · ")
+	for index, detail := range detailParts {
+		if index > 0 {
+			parts = append(parts, barPart{ansiWhite, separator})
+		}
+		if compact {
+			detail = strings.ReplaceAll(detail, " ", "")
+		}
+		parts = append(parts, barPart{ansiYellow, detail})
+	}
+	return parts
+}
+
+func rightBarParts(meta roundMetadata, words int, compact bool) []barPart {
+	if compact {
+		return barParts(
+			ansiOrange, fmt.Sprintf("W≥%.0f", meta.TargetWPM),
+			ansiPurple, fmt.Sprintf("A≥%.0f", meta.MinAccuracy),
+			ansiCyan, fmt.Sprintf("N%d", words),
+		)
+	}
+	return barParts(
+		ansiOrange, fmt.Sprintf("WPM ≥%.0f", meta.TargetWPM),
+		ansiPurple, fmt.Sprintf("ACC ≥%.0f", meta.MinAccuracy),
+		ansiCyan, fmt.Sprintf("WORDS %d", words),
+	)
+}
+
+func barParts(colorsAndText ...string) []barPart {
+	parts := make([]barPart, 0, len(colorsAndText)/2)
+	for index := 0; index+1 < len(colorsAndText); index += 2 {
+		if index > 0 {
+			parts = append(parts, barPart{ansiWhite, " · "})
+		}
+		parts = append(parts, barPart{colorsAndText[index], colorsAndText[index+1]})
+	}
+	return parts
+}
+
+func identityBarParts(activity string) []barPart {
+	parts := []barPart{{ansiCyan, "TTYPIST"}}
+	if activity != "" {
+		parts = append(parts, barPart{ansiWhite, " "}, barPart{ansiBlue, activity})
+	}
+	return parts
+}
+
+func makeBarLayout(left, center, right []barPart, columns int) barLayout {
+	layout := barLayout{
+		left:        left,
+		center:      center,
+		right:       right,
+		leftWidth:   visibleBarWidth(left),
+		centerWidth: visibleBarWidth(center),
+		rightWidth:  visibleBarWidth(right),
+	}
+	layout.centerStart = layout.leftWidth
+	if layout.leftWidth > 0 {
+		layout.centerStart += 2
+	}
+	layout.rightStart = columns - layout.rightWidth
+	if layout.rightWidth > 0 {
+		layout.rightStart -= 2
+	}
+	available := layout.rightStart - layout.centerStart
+	if available > layout.centerWidth {
+		layout.centerStart += (available - layout.centerWidth) / 2
+	}
+	return layout
+}
+
+func layoutFits(layout barLayout, columns int) bool {
+	return layout.centerStart >= layout.leftWidth &&
+		layout.rightStart >= layout.centerStart+layout.centerWidth &&
+		layout.rightStart+layout.rightWidth <= columns
+}
+
+func writeBarGroup(output *strings.Builder, parts []barPart) {
+	for _, part := range parts {
+		output.WriteString(coloredBarPart(part.color, part.text))
+	}
 }
 
 func visibleBarWidth(parts []barPart) int {
@@ -182,42 +298,75 @@ func runTrainingRound(targets []string, config InteractiveConfig, meta roundMeta
 	result := TrainingRoundResult{}
 	config.RoundResult = &result
 	err := runInteractiveWithConfig(targets, config, in, out)
-	if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
-		if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
-			return result, patternErr
-		}
-	}
 	return result, err
 }
 
-func waitForNextRound(in *os.File, out io.Writer, next string, passed bool) (bool, error) {
-	if passed {
-		fmt.Fprintf(out, "\r\n%sCONGRATS!%s\r\n", ansiGreen, ansiReset)
-	} else {
-		fmt.Fprintf(out, "\r\n%sSORRY.%s\r\n", ansiRed, ansiReset)
-	}
-	fmt.Fprintf(out, "Press <ENTER> to proceed to %s. Ctrl-C to finish training.\r\n", next)
+type roundChoice uint8
+
+const (
+	stopTraining roundChoice = iota
+	repeatRound
+	advanceRound
+)
+
+func waitForNextRound(in *os.File, out io.Writer, repeatNext, advanceNext string, passed bool, result TrainingRoundResult, pattern func() error) (roundChoice, error) {
+	patternAvailable := len(missedTargetLetters(result.Attempts)) > 0
 	oldState, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
-		return false, fmt.Errorf("could not switch terminal to raw mode: %w", err)
+		return stopTraining, fmt.Errorf("could not switch terminal to raw mode: %w", err)
 	}
 	defer term.Restore(int(in.Fd()), oldState)
 	reader := bufio.NewReader(in)
 	for {
+		fmt.Fprint(out, "\r\n")
+		if patternAvailable {
+			fmt.Fprintf(out, "Missed target letters: %s\r\n\r\n", strings.ToUpper(string(missedTargetLetters(result.Attempts))))
+		}
+		writeRoundChoicePrompt(out, repeatNext, advanceNext, passed, patternAvailable)
 		input, ok, err := readInput(reader)
 		if err != nil {
-			return false, err
+			return stopTraining, err
 		}
 		if !ok {
 			continue
 		}
 		switch input.Kind {
 		case InputCtrlC:
-			return false, nil
-		case InputReturn:
-			return true, nil
+			return stopTraining, nil
+		case InputRune:
+			switch input.Rune {
+			case 'p', 'P':
+				if patternAvailable && pattern != nil {
+					if patternErr := pattern(); patternErr != nil {
+						if errors.Is(patternErr, ErrSessionInterrupted) {
+							return stopTraining, nil
+						}
+						return stopTraining, patternErr
+					}
+					patternAvailable = false
+				}
+			case 'n', 'N':
+				return advanceRound, nil
+			case 'r', 'R':
+				return repeatRound, nil
+			case 'q', 'Q':
+				return stopTraining, nil
+			}
 		}
 	}
+}
+
+func writeRoundChoicePrompt(out io.Writer, repeatNext, advanceNext string, passed, patternAvailable bool) {
+	fmt.Fprint(out, "Press a letter for ")
+	if patternAvailable {
+		fmt.Fprintf(out, "%s<P>%sattern drill, ", ansiPurple, ansiReset)
+	}
+	fmt.Fprintf(out, "%s<R>%sepeat %s, ", ansiYellow, ansiReset, repeatNext)
+	fmt.Fprintf(out, "%s<N>%sext %s", ansiGreen, ansiReset, advanceNext)
+	if !passed {
+		fmt.Fprint(out, " anyway")
+	}
+	fmt.Fprintf(out, ", or %s<Q>%suit.\r\n", ansiRed, ansiReset)
 }
 
 func renderTrainingSummary(out io.Writer, summary trainingSummary) {
@@ -241,7 +390,7 @@ func showTrainingEnd(in *os.File, out io.Writer, summary trainingSummary) error 
 		clearScreen(out)
 		fmt.Fprintf(out, "%s%s%s\r\n\r\n", ansiBold, ansiCyan, "TRAINING SUMMARY"+ansiReset)
 		renderTrainingSummary(out, summary)
-		fmt.Fprint(out, "\r\nPress <ENTER> to leave, S for stats, Ctrl-C to exit.\r\n")
+		fmt.Fprint(out, "\r\nPress <ENTER> to leave, <S> for stats, <CTRL-C> to exit.\r\n")
 
 		oldState, err := term.MakeRaw(int(in.Fd()))
 		if err != nil {
@@ -300,6 +449,6 @@ func showStatsScreen(in *os.File, out io.Writer) error {
 	} else {
 		printStats(out, BuildStatsReport(records, defaultStatsLimit, defaultHardestLimit))
 	}
-	fmt.Fprint(out, "\r\nPress <ENTER> to return, Ctrl-C to exit.\r\n")
+	fmt.Fprint(out, "\r\nPress <ENTER> to return, <CTRL-C> to exit.\r\n")
 	return waitForEnter(in)
 }

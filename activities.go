@@ -101,31 +101,46 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 			}
 			bandOptions := options
 			bandOptions.pool = fmt.Sprintf("%d-%d", bandStart, bandEnd)
+			advanceAnyway := false
+			var result TrainingRoundResult
+			var meta roundMetadata
+			var config InteractiveConfig
 			for retry := 0; ; retry++ {
 				bandOptions.seed = retrySeed(options.seed, retry)
 				targets, err := resolveTargets(bandOptions, nil)
 				if err != nil {
 					return cli.Exit(err, 1)
 				}
-				config := interactiveConfig(bandOptions, "workup")
-				result, err := runTrainingRound(targets, config, roundMetadata{
+				config = interactiveConfig(bandOptions, "workup")
+				config.OfferLetterPatterns = false
+				meta = roundMetadata{
 					Activity:    "workup",
 					Attempt:     retry + 1,
 					Detail:      "BAND " + bandOptions.pool,
 					TargetWPM:   options.minWPM,
 					MinAccuracy: options.minAccuracy,
-				}, in, out)
+				}
+				result, err = runTrainingRound(targets, config, meta, in, out)
 				summary.add(result)
 				if errors.Is(err, ErrSessionInterrupted) {
 					return showTrainingEnd(in, out, summary)
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					continueRound, promptErr := waitForNextRound(in, out, "repeat this band with a new target set", false)
+					choice, promptErr := waitForNextRound(in, out, "band", "band", false, result, func() error {
+						return runLetterPatternRound(in, out, result, config, meta)
+					})
 					if promptErr != nil {
 						return promptErr
 					}
-					if !continueRound {
+					switch choice {
+					case stopTraining:
 						return showTrainingEnd(in, out, summary)
+					case advanceRound:
+						advanceAnyway = true
+						break
+					}
+					if advanceAnyway {
+						break
 					}
 					continue
 				}
@@ -135,14 +150,25 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 				break
 			}
 			if bandEnd == end {
+				if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
+					if errors.Is(patternErr, ErrSessionInterrupted) {
+						return showTrainingEnd(in, out, summary)
+					}
+					return patternErr
+				}
 				summary.Completed = true
 				return showTrainingEnd(in, out, summary)
 			}
-			continueRound, promptErr := waitForNextRound(in, out, "the next band", true)
+			if advanceAnyway {
+				continue
+			}
+			choice, promptErr := waitForNextRound(in, out, "band", "band", true, result, func() error {
+				return runLetterPatternRound(in, out, result, config, meta)
+			})
 			if promptErr != nil {
 				return promptErr
 			}
-			if !continueRound {
+			if choice == stopTraining {
 				return showTrainingEnd(in, out, summary)
 			}
 		}
@@ -174,6 +200,10 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 		for index := start; index < len(keybrProgression); index++ {
 			newLetter := rune(keybrProgression[index])
 			letters += string(newLetter)
+			advanceAnyway := false
+			var result TrainingRoundResult
+			var meta roundMetadata
+			var config InteractiveConfig
 			for retry := 0; ; retry++ {
 				levelOptions := options
 				levelOptions.seed = retrySeed(options.seed, retry)
@@ -194,25 +224,36 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 						return cli.Exit(err, 1)
 					}
 				}
-				config := interactiveConfig(levelOptions, "keybr")
-				result, err := runTrainingRound(targets, config, roundMetadata{
+				config = interactiveConfig(levelOptions, "keybr")
+				config.OfferLetterPatterns = false
+				meta = roundMetadata{
 					Activity:    "keybr",
 					Attempt:     retry + 1,
 					Detail:      fmt.Sprintf("LEVEL %d · NEW %q", index+1, newLetter),
 					TargetWPM:   options.minWPM,
 					MinAccuracy: options.minAccuracy,
-				}, in, out)
+				}
+				result, err = runTrainingRound(targets, config, meta, in, out)
 				summary.add(result)
 				if errors.Is(err, ErrSessionInterrupted) {
 					return showTrainingEnd(in, out, summary)
 				}
 				if errors.Is(err, ErrThresholdNotMet) {
-					continueRound, promptErr := waitForNextRound(in, out, "repeat this level with a new target set", false)
+					choice, promptErr := waitForNextRound(in, out, "level", "level", false, result, func() error {
+						return runLetterPatternRound(in, out, result, config, meta)
+					})
 					if promptErr != nil {
 						return promptErr
 					}
-					if !continueRound {
+					switch choice {
+					case stopTraining:
 						return showTrainingEnd(in, out, summary)
+					case advanceRound:
+						advanceAnyway = true
+						break
+					}
+					if advanceAnyway {
+						break
 					}
 					continue
 				}
@@ -222,14 +263,25 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 				break
 			}
 			if index == len(keybrProgression)-1 {
+				if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
+					if errors.Is(patternErr, ErrSessionInterrupted) {
+						return showTrainingEnd(in, out, summary)
+					}
+					return patternErr
+				}
 				summary.Completed = true
 				return showTrainingEnd(in, out, summary)
 			}
-			continueRound, promptErr := waitForNextRound(in, out, "the next keybr level", true)
+			if advanceAnyway {
+				continue
+			}
+			choice, promptErr := waitForNextRound(in, out, "level", "level", true, result, func() error {
+				return runLetterPatternRound(in, out, result, config, meta)
+			})
 			if promptErr != nil {
 				return promptErr
 			}
-			if !continueRound {
+			if choice == stopTraining {
 				return showTrainingEnd(in, out, summary)
 			}
 		}
@@ -266,6 +318,17 @@ func drillCommand(in *os.File, out io.Writer) *cli.Command {
 			TargetWPM:   options.minWPM,
 			MinAccuracy: options.minAccuracy,
 		}, in, out)
+		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
+			if patternErr := offerLetterPatternRound(in, out, result, config, roundMetadata{
+				Activity:    "drill",
+				Attempt:     1,
+				Detail:      "LETTERS " + options.drillLetters,
+				TargetWPM:   options.minWPM,
+				MinAccuracy: options.minAccuracy,
+			}); patternErr != nil {
+				err = patternErr
+			}
+		}
 		summary := trainingSummary{Activity: "drill", Completed: result.Status == SessionCompleted && err == nil}
 		summary.add(result)
 		if err != nil {
