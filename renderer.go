@@ -36,6 +36,7 @@ const (
 var errInputClosed = errors.New("input closed")
 var ErrThresholdNotMet = errors.New("completion threshold not met")
 var ErrSessionInterrupted = errors.New("session interrupted")
+var ErrRoundAborted = errors.New("round aborted")
 
 const (
 	practiceSlowWeight       = 1
@@ -96,7 +97,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 	}
 	defer term.Restore(int(in.Fd()), oldState)
 
-	fmt.Fprint(out, "Start typing to begin timed speed/accuracy test.\r\n\r\n")
+	fmt.Fprint(out, "Start typing to begin timed speed/accuracy test; <ENTER> aborts this round.\r\n\r\n")
 	printTargetParagraph(out, targets, paragraph)
 	fmt.Fprint(out, "\r\n> ")
 	lineIndex := 0
@@ -132,7 +133,8 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 			return ErrSessionInterrupted
 		}
 		if input.Kind == InputReturn {
-			continue
+			session.abort(time.Now())
+			return finishAbortedRound(out, reader, width, session, config, store)
 		}
 
 		line := paragraph.Lines[lineIndex]
@@ -169,6 +171,23 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 		}
 	}
 	return nil
+}
+
+func finishAbortedRound(out io.Writer, reader *bufio.Reader, width int, session *Session, config InteractiveConfig, store SessionStore) error {
+	fmt.Fprint(out, "\r\n")
+	printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
+	fmt.Fprintf(out, "\r\n%sSORRY.%s\r\n", ansiRed, ansiReset)
+	if err := persistSession(store, session, config); err != nil {
+		return err
+	}
+	captureRoundResult(config, session)
+	practice := practiceAttempts(session)
+	if len(practice) > 0 {
+		if err := runMissedWordPracticeWithOptions(out, reader, width, practice, config.PracticeChunks, len(session.Targets()), nil); err != nil {
+			return err
+		}
+	}
+	return ErrRoundAborted
 }
 
 func sessionStore(store SessionStore) (SessionStore, error) {

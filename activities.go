@@ -125,7 +125,7 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 				if errors.Is(err, ErrSessionInterrupted) {
 					return showTrainingEnd(in, out, summary)
 				}
-				if errors.Is(err, ErrThresholdNotMet) {
+				if errors.Is(err, ErrThresholdNotMet) || errors.Is(err, ErrRoundAborted) {
 					choice, promptErr := waitForNextRound(in, out, "band", "band", false, result, func() error {
 						return runLetterPatternRound(in, out, result, config, meta)
 					})
@@ -238,7 +238,7 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 				if errors.Is(err, ErrSessionInterrupted) {
 					return showTrainingEnd(in, out, summary)
 				}
-				if errors.Is(err, ErrThresholdNotMet) {
+				if errors.Is(err, ErrThresholdNotMet) || errors.Is(err, ErrRoundAborted) {
 					choice, promptErr := waitForNextRound(in, out, "level", "level", false, result, func() error {
 						return runLetterPatternRound(in, out, result, config, meta)
 					})
@@ -318,7 +318,7 @@ func drillCommand(in *os.File, out io.Writer) *cli.Command {
 			TargetWPM:   options.minWPM,
 			MinAccuracy: options.minAccuracy,
 		}, in, out)
-		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
+		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet) || errors.Is(err, ErrRoundAborted)) {
 			if patternErr := offerLetterPatternRound(in, out, result, config, roundMetadata{
 				Activity:    "drill",
 				Attempt:     1,
@@ -333,6 +333,9 @@ func drillCommand(in *os.File, out io.Writer) *cli.Command {
 		summary.add(result)
 		if err != nil {
 			if errors.Is(err, ErrSessionInterrupted) {
+				return showTrainingEnd(in, out, summary)
+			}
+			if errors.Is(err, ErrRoundAborted) {
 				return showTrainingEnd(in, out, summary)
 			}
 			if errors.Is(err, ErrThresholdNotMet) {

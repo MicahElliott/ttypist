@@ -56,7 +56,7 @@ func runLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundResul
 		MinAccuracy: meta.MinAccuracy,
 	}
 	_, patternErr := runTrainingRound(targets, patternConfig, patternMeta, in, out)
-	if errors.Is(patternErr, ErrThresholdNotMet) {
+	if errors.Is(patternErr, ErrThresholdNotMet) || errors.Is(patternErr, ErrRoundAborted) {
 		return nil
 	}
 	return patternErr

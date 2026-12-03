@@ -479,7 +479,7 @@ func runCommandAction(in *os.File, out io.Writer, activity string, resolve targe
 			MinAccuracy: options.minAccuracy,
 		}
 		result, err := runTrainingRound(targets, config, meta, in, out)
-		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet)) {
+		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet) || errors.Is(err, ErrRoundAborted)) {
 			if patternErr := offerLetterPatternRound(in, out, result, config, meta); patternErr != nil {
 				err = patternErr
 			}
@@ -488,6 +488,9 @@ func runCommandAction(in *os.File, out io.Writer, activity string, resolve targe
 		summary.add(result)
 		summary.Completed = result.Status == SessionCompleted && err == nil
 		if errors.Is(err, ErrSessionInterrupted) {
+			return showTrainingEnd(in, out, summary)
+		}
+		if errors.Is(err, ErrRoundAborted) {
 			return showTrainingEnd(in, out, summary)
 		}
 		if err == nil {

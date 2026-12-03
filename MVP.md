@@ -55,10 +55,11 @@ reset its timer; time spent correcting an entry is part of typing performance.
 The session timer starts with the first printable character and ends when the
 session completes or the user quits.
 
-Return is ignored during a typing session. `Ctrl-C` exits that session cleanly
-and restores the terminal. The program shows a separate startup screen before
-each activity, then a one-line status bar for each round. Each completed round
-shows its result before optional review practice. After review practice, `P`
+Return aborts the active typing round after its committed words and restores
+the terminal. `Ctrl-C` exits the entire training run immediately. The program
+shows a separate startup screen before each activity, then a one-line status
+bar for each round. Each completed or aborted round shows its result before
+optional review practice. After review practice, `P`
 starts a letter-pattern drill when missed letters are available, `R` repeats
 the band or level, `N` advances to the next one, and `Q` finishes training.
 `Ctrl-C` remains an immediate quit path. The final summary offers the recorded
@@ -235,8 +236,9 @@ adapter restores the original terminal mode.
 
 ### Return handling
 
-Given an active session, Return does not commit a word, advance the prompt, or
-end the session.
+Given an active session, Return aborts the current round without committing an
+unfinished word, reports only completed attempts, and transitions to review
+practice and the training choice prompt.
 
 ### Deterministic selection
 

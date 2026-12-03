@@ -228,6 +228,37 @@ func TestPTYCanAdvancePastFailedWorkupBand(t *testing.T) {
 	}
 }
 
+func TestPTYEnterAbortsOnlyCurrentWorkupRound(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	if err := os.WriteFile(dictionary, []byte("2\t2\tthe\n3\t3\tthat\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pty := startPTY(t, "workup", "--dict", dictionary, "--start-level", "2", "--end-level", "5", "--band-size", "2", "--nwords", "2", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "BAND 2-3")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "x ")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Interrupted test of 1 words")
+	pty.waitFor(t, "SORRY.")
+	pty.waitFor(t, "Type these review words")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Press a letter for")
+	pty.write(t, "q")
+	pty.waitFor(t, "TRAINING SUMMARY")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("Enter-aborted workup process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("Enter-aborted workup output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()
