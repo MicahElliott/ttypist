@@ -95,6 +95,23 @@ func TestWriteKeybrWordCountWarningDescribesFallback(t *testing.T) {
 	}
 }
 
+func TestWritePatternWordCountWarningDescribesFallback(t *testing.T) {
+	var output bytes.Buffer
+	writePatternWordCountWarning(&output, magicPattern, "1-200", 50, 10)
+	text := output.String()
+	for _, want := range []string{
+		"WARNING",
+		"patterns requested 50 words from pool 1-200",
+		fmt.Sprintf("matching %q", magicPattern),
+		"only 10 dictionary words match",
+		"Continuing with 10 words",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("warning = %q, want %q", text, want)
+		}
+	}
+}
+
 func TestRetrySeedChangesRepeatably(t *testing.T) {
 	first := retrySeed(1234, 0)
 	second := retrySeed(1234, 1)
@@ -142,6 +159,37 @@ func TestWorkupRetrySeedsProduceDifferentTargetSets(t *testing.T) {
 	}
 	if strings.Join(second, " ") != strings.Join(repeated, " ") {
 		t.Fatalf("retry target selection changed between runs: %v and %v", second, repeated)
+	}
+}
+
+func TestPatternRetrySeedsProduceDifferentTargetSequences(t *testing.T) {
+	path := t.TempDir() + "/words.txt"
+	words := []string{"should", "could", "would", "might", "government", "have", "have", "however", "back", "between"}
+	if err := os.WriteFile(path, []byte(strings.Join(words, "\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	options := defaultCLIOptions()
+	options.dictionaryPath = path
+	options.pool = "1-10"
+	options.nwords = 10
+	options.seed = 1234
+	options.patternText = magicPattern
+	options.pattern = regexp.MustCompile(magicPattern)
+	firstOptions := options
+	firstOptions.seed = retrySeed(options.seed, 0)
+	secondOptions := options
+	secondOptions.seed = retrySeed(options.seed, 1)
+	first, err := resolveTargets(firstOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := resolveTargets(secondOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(first, " ") == strings.Join(second, " ") {
+		t.Fatalf("pattern retry targets = %v and %v, want different sequences", first, second)
 	}
 }
 

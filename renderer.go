@@ -426,7 +426,7 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 				entered = append(entered, string(current))
 			}
 			fmt.Fprintf(out, "\r\nPractice: %d words, %d correct.\r\n", len(entered), countPracticeCorrect(entered, valid))
-			return nil
+			return waitForPracticeContinue(out, reader)
 		case InputRune:
 			current = append(current, input.Rune)
 		case InputSpace:
@@ -442,6 +442,25 @@ func runMissedWordPracticeWithOptions(out io.Writer, reader *bufio.Reader, width
 			current = nil
 		}
 		inputRenderer.render(out, entered, current)
+	}
+}
+
+func waitForPracticeContinue(out io.Writer, reader *bufio.Reader) error {
+	fmt.Fprint(out, "Press <ENTER> to continue to the round summary.\r\n")
+	for {
+		input, ok, err := readInput(reader)
+		if err != nil {
+			if errors.Is(err, errInputClosed) {
+				return nil
+			}
+			return err
+		}
+		if !ok {
+			continue
+		}
+		if input.Kind == InputCtrlC || input.Kind == InputReturn {
+			return nil
+		}
 	}
 }
 

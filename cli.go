@@ -371,14 +371,15 @@ func activityCommand(in *os.File, name string, aliases []string, usage string, d
 
 func activityAction(in *os.File, name string, action cli.ActionFunc) cli.ActionFunc {
 	return func(ctx context.Context, command *cli.Command) error {
-		for {
+		for run := 0; ; run++ {
+			runContext := context.WithValue(ctx, activityRunContextKey{}, run)
 			if err := showActivityStartup(in, command.Root().Writer, name); err != nil {
 				if errors.Is(err, ErrSessionInterrupted) {
 					return nil
 				}
 				return err
 			}
-			if err := action(ctx, command); err != nil {
+			if err := action(runContext, command); err != nil {
 				if errors.Is(err, ErrReturnToTraining) {
 					continue
 				}
@@ -470,12 +471,27 @@ GLOBAL OPTIONS:{{template "visiblePersistentFlagTemplate" .}}{{end}}
 }
 
 func runCommandAction(in *os.File, out io.Writer, activity string, resolve targetResolver) cli.ActionFunc {
-	return func(_ context.Context, command *cli.Command) error {
+	return func(ctx context.Context, command *cli.Command) error {
 		options, err := cliOptionsFromCommand(command)
 		if err != nil {
 			return cli.Exit(err, 2)
 		}
-		targets, err := resolve(options, command.Args().Slice())
+		options.seed = retrySeed(options.seed, activityRunNumber(ctx))
+		args := command.Args().Slice()
+		if activity == "patterns" && options.inputPath == "" && len(args) == 0 {
+			availableWords, countErr := dictionaryMatchCount(options)
+			if countErr != nil {
+				return cli.Exit(countErr, 1)
+			}
+			if availableWords < options.nwords {
+				writePatternWordCountWarning(out, options.patternText, options.pool, options.nwords, availableWords)
+				if availableWords == 0 {
+					return nil
+				}
+				options.nwords = availableWords
+			}
+		}
+		targets, err := resolve(options, args)
 		if err != nil {
 			return cli.Exit(err, 1)
 		}

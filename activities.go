@@ -28,6 +28,15 @@ const (
 
 type targetResolver func(cliOptions, []string) ([]string, error)
 
+type activityRunContextKey struct{}
+
+func activityRunNumber(ctx context.Context) int {
+	if run, ok := ctx.Value(activityRunContextKey{}).(int); ok {
+		return run
+	}
+	return 0
+}
+
 func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 	return InteractiveConfig{
 		Selection: SessionSelection{
@@ -434,17 +443,25 @@ func dictionaryMatchCount(options cliOptions) (int, error) {
 
 func writeKeybrWordCountWarning(out io.Writer, level int, newLetter rune, letters, pool string, requested, available int) {
 	if available == 0 {
-		fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but no dictionary words match. Skipping this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, keybrWordNoun(requested), pool, letters)
+		fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but no dictionary words match. Skipping this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, wordNoun(requested), pool, letters)
 		return
 	}
-	fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but only %d dictionary %s match. Continuing with %d %s for this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, keybrWordNoun(requested), pool, letters, available, keybrWordNoun(available), available, keybrWordNoun(available))
+	fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but only %d dictionary %s match. Continuing with %d %s for this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, wordNoun(requested), pool, letters, available, wordNoun(available), available, wordNoun(available))
 }
 
-func keybrWordNoun(count int) string {
+func wordNoun(count int) string {
 	if count == 1 {
 		return "word"
 	}
 	return "words"
+}
+
+func writePatternWordCountWarning(out io.Writer, pattern, pool string, requested, available int) {
+	if available == 0 {
+		fmt.Fprintf(out, "\r\n%sWARNING%s: patterns requested %d %s from pool %s matching %q, but no dictionary words match.\r\n\r\n", ansiYellow, ansiReset, requested, wordNoun(requested), pool, pattern)
+		return
+	}
+	fmt.Fprintf(out, "\r\n%sWARNING%s: patterns requested %d %s from pool %s matching %q, but only %d dictionary %s match. Continuing with %d %s.\r\n\r\n", ansiYellow, ansiReset, requested, wordNoun(requested), pool, pattern, available, wordNoun(available), available, wordNoun(available))
 }
 
 func resolveLongestTargets(options cliOptions, positional []string) ([]string, error) {

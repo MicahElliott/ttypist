@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -142,6 +143,94 @@ func TestPTYFinalScreenReturnsToTraining(t *testing.T) {
 	}
 }
 
+func TestPTYPatternsWarnsAndUsesAvailableWords(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	words := []string{"print", "printer", "word", "content", "moment", "stable", "project", "could", "between", "however"}
+	if err := os.WriteFile(dictionary, []byte(strings.Join(words, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pty := startPTY(t, "patterns", "--dict", dictionary, "--nwords", "50", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "WARNING")
+	pty.waitFor(t, "patterns requested 50 words")
+	pty.waitFor(t, "only 10 dictionary words match")
+	pty.waitFor(t, "Continuing with 10 words")
+	pty.waitFor(t, "WORDS 10")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "\x03")
+	pty.waitFor(t, "Interrupted test")
+	pty.waitFor(t, "Press <T> to return to training")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("patterns shortfall process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("patterns shortfall output = %q, want restored terminal marker", output)
+	}
+}
+
+func TestPTYPatternsRepeatUsesNewTargetSequence(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	words := []string{"should", "could", "would", "might", "government", "have", "have", "however", "back", "between"}
+	if err := os.WriteFile(dictionary, []byte(strings.Join(words, "\n")+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	options := defaultCLIOptions()
+	options.dictionaryPath = dictionary
+	options.pool = "1-10"
+	options.nwords = 10
+	options.seed = 1234
+	options.patternText = magicPattern
+	options.pattern = regexp.MustCompile(magicPattern)
+	firstOptions := options
+	firstOptions.seed = retrySeed(options.seed, 0)
+	secondOptions := options
+	secondOptions.seed = retrySeed(options.seed, 1)
+	first, err := resolveTargets(firstOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := resolveTargets(secondOptions, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(first, " ") == strings.Join(second, " ") {
+		t.Fatalf("pattern retry targets = %v and %v, want different sequences", first, second)
+	}
+
+	pty := startPTYWithSize(t, 200, "patterns", "--dict", dictionary, "--nwords", "10", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+	pty.begin(t)
+	pty.waitFor(t, "\r\n> ")
+	if !strings.Contains(pty.output.String(), strings.Join(first, " ")) {
+		t.Fatalf("first pattern target output = %q, want %q", pty.output.String(), strings.Join(first, " "))
+	}
+	pty.write(t, strings.Join(first, " ")+" ")
+	pty.waitFor(t, "Press <T> to return to training")
+	pty.write(t, "t")
+	pty.waitFor(t, "Press <ENTER> to begin test")
+	pty.write(t, "\r")
+	pty.waitFor(t, "\r\n> ")
+	if !strings.Contains(pty.output.String(), strings.Join(second, " ")) {
+		t.Fatalf("repeated pattern target output = %q, want %q", pty.output.String(), strings.Join(second, " "))
+	}
+	pty.write(t, strings.Join(second, " ")+" ")
+	pty.waitFor(t, "Press <T> to return to training")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("patterns repeat process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("patterns repeat output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one", "two")
 	defer pty.close()
@@ -176,6 +265,8 @@ func TestPTYPracticeWaitsForExplicitFinish(t *testing.T) {
 	pty.write(t, "one one ")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Practice: 2 words, 2 correct.")
+	pty.waitFor(t, "Press <ENTER> to continue to the round summary")
+	pty.write(t, "\r")
 	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
@@ -203,6 +294,8 @@ func TestPTYOffersMissedLetterPatternRound(t *testing.T) {
 	pty.waitFor(t, "Type these review words")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Practice: 0 words, 0 correct.")
+	pty.waitFor(t, "Press <ENTER> to continue to the round summary")
+	pty.write(t, "\r")
 	pty.waitFor(t, "Press <P> for a letter-pattern drill")
 	pty.write(t, "p")
 	pty.waitFor(t, "PATTERNS")
@@ -232,6 +325,8 @@ func TestPTYCanAdvancePastFailedWorkupBand(t *testing.T) {
 	pty.waitFor(t, "Status: ")
 	pty.waitFor(t, "SORRY")
 	pty.waitFor(t, "Type these review words")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Press <ENTER> to continue to the round summary")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Press a letter for")
 	pty.waitFor(t, "band anyway")
@@ -271,6 +366,8 @@ func TestPTYEnterAbortsOnlyCurrentWorkupRound(t *testing.T) {
 	pty.waitFor(t, "Status: ")
 	pty.waitFor(t, "SORRY")
 	pty.waitFor(t, "Type these review words")
+	pty.write(t, "\r")
+	pty.waitFor(t, "Press <ENTER> to continue to the round summary")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Press a letter for")
 	pty.write(t, "q")
