@@ -143,11 +143,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 			fmt.Fprint(out, "\r\n")
 			printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
 			thresholdErr := checkCompletionThresholds(session.Metrics(time.Now()), config)
-			if thresholdErr == nil {
-				fmt.Fprintf(out, "\r\n%sCONGRATS!%s\r\n", ansiGreen, ansiReset)
-			} else {
-				fmt.Fprintf(out, "\r\n%sSORRY.%s\r\n", ansiRed, ansiReset)
-			}
+			printRoundStatus(out, thresholdErr == nil)
 			if err := persistSession(store, session, config); err != nil {
 				return err
 			}
@@ -176,7 +172,7 @@ func runInteractiveWithConfig(targets []string, config InteractiveConfig, in *os
 func finishAbortedRound(out io.Writer, reader *bufio.Reader, width int, session *Session, config InteractiveConfig, store SessionStore) error {
 	fmt.Fprint(out, "\r\n")
 	printSessionSummaryWithThresholds(out, session, config.MinWPM, config.MinAccuracy)
-	fmt.Fprintf(out, "\r\n%sSORRY.%s\r\n", ansiRed, ansiReset)
+	printRoundStatus(out, false)
 	if err := persistSession(store, session, config); err != nil {
 		return err
 	}
@@ -581,11 +577,25 @@ func printSessionSummaryWithThresholds(out io.Writer, session *Session, minWPM, 
 	if session.Status() == SessionAborted {
 		status = "Interrupted test"
 	}
-	fmt.Fprintf(out, "%s of %d words took %d seconds.\r\n", status, metrics.Attempted, int(metrics.Elapsed.Round(time.Second).Seconds()))
+	fmt.Fprintf(out, "%s of %d words took %d seconds", status, metrics.Attempted, int(metrics.Elapsed.Round(time.Second).Seconds()))
+	if letters := missedTargetLetters(attempts); len(letters) > 0 {
+		fmt.Fprintf(out, "; problem letters: %s%s%s", ansiRed, strings.ToUpper(string(letters)), ansiReset)
+		fmt.Fprint(out, "\r\n")
+	} else {
+		fmt.Fprint(out, ".\r\n")
+	}
 	wpm := formatThresholdMetric(metrics.PenalizedWPM, minWPM, "%.1f")
 	accuracy := formatThresholdMetric(metrics.Accuracy, minAccuracy, "%.0f%%")
 	fmt.Fprintf(out, "WPM: %s (raw: %.1f)\r\n", wpm, metrics.RawWPM)
 	fmt.Fprintf(out, "Acc: %s (%d/%d)\r\n", accuracy, metrics.Correct, metrics.Attempted)
+}
+
+func printRoundStatus(out io.Writer, passed bool) {
+	if passed {
+		fmt.Fprintf(out, "Status: %sCONGRATS%s, advancement recommended!\r\n", ansiGreen, ansiReset)
+		return
+	}
+	fmt.Fprintf(out, "Status: %sSORRY%s, repeat recommended.\r\n", ansiRed, ansiReset)
 }
 
 func reviewLines(attempts []Attempt, columns int) []string {

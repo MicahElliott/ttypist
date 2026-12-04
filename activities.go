@@ -94,6 +94,10 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 		}
 
 		summary := trainingSummary{Activity: "workup"}
+		dictionarySize, err := dictionaryEntryCount(options)
+		if err != nil {
+			return cli.Exit(err, 1)
+		}
 		for bandStart := start; ; bandStart += size {
 			bandEnd := bandStart + size - 1
 			if bandEnd > end {
@@ -114,11 +118,12 @@ func workupCommand(in *os.File, out io.Writer) *cli.Command {
 				config = interactiveConfig(bandOptions, "workup")
 				config.OfferLetterPatterns = false
 				meta = roundMetadata{
-					Activity:    "workup",
-					Attempt:     retry + 1,
-					Detail:      "BAND " + bandOptions.pool,
-					TargetWPM:   options.minWPM,
-					MinAccuracy: options.minAccuracy,
+					Activity:       "workup",
+					Attempt:        retry + 1,
+					Detail:         "BAND " + bandOptions.pool,
+					TargetWPM:      options.minWPM,
+					MinAccuracy:    options.minAccuracy,
+					DictionarySize: dictionarySize,
 				}
 				result, err = runTrainingRound(targets, config, meta, in, out)
 				summary.add(result)
@@ -196,6 +201,10 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 		}
 
 		summary := trainingSummary{Activity: "keybr"}
+		dictionarySize, err := dictionaryEntryCount(options)
+		if err != nil {
+			return cli.Exit(err, 1)
+		}
 		letters := keybrBaseLetters + keybrProgression[:start]
 		for index := start; index < len(keybrProgression); index++ {
 			newLetter := rune(keybrProgression[index])
@@ -227,11 +236,12 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 				config = interactiveConfig(levelOptions, "keybr")
 				config.OfferLetterPatterns = false
 				meta = roundMetadata{
-					Activity:    "keybr",
-					Attempt:     retry + 1,
-					Detail:      fmt.Sprintf("LEVEL %d · NEW %q", index+1, newLetter),
-					TargetWPM:   options.minWPM,
-					MinAccuracy: options.minAccuracy,
+					Activity:       "keybr",
+					Attempt:        retry + 1,
+					Detail:         fmt.Sprintf("LEVEL %d · NEW %q", index+1, newLetter),
+					TargetWPM:      options.minWPM,
+					MinAccuracy:    options.minAccuracy,
+					DictionarySize: dictionarySize,
 				}
 				result, err = runTrainingRound(targets, config, meta, in, out)
 				summary.add(result)
@@ -379,6 +389,14 @@ func loadDictionary(options cliOptions) (Dictionary, error) {
 		return Dictionary{}, fmt.Errorf("parse dictionary file: %w", err)
 	}
 	return dictionary, nil
+}
+
+func dictionaryEntryCount(options cliOptions) (int, error) {
+	dictionary, err := loadDictionary(options)
+	if err != nil {
+		return 0, err
+	}
+	return len(dictionary.Entries()), nil
 }
 
 func resolveLongestTargets(options cliOptions, positional []string) ([]string, error) {

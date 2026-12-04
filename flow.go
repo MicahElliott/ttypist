@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -23,11 +24,12 @@ type TrainingRoundResult struct {
 }
 
 type roundMetadata struct {
-	Activity    string
-	Attempt     int
-	Detail      string
-	TargetWPM   float64
-	MinAccuracy float64
+	Activity       string
+	Attempt        int
+	Detail         string
+	TargetWPM      float64
+	MinAccuracy    float64
+	DictionarySize int
 }
 
 type trainingSummary struct {
@@ -189,17 +191,35 @@ func centerBarParts(meta roundMetadata, compact bool) []barPart {
 
 func rightBarParts(meta roundMetadata, words int, compact bool) []barPart {
 	if compact {
-		return barParts(
+		parts := barParts(
 			ansiOrange, fmt.Sprintf("W≥%.0f", meta.TargetWPM),
 			ansiPurple, fmt.Sprintf("A≥%.0f", meta.MinAccuracy),
 			ansiCyan, fmt.Sprintf("N%d", words),
 		)
+		if meta.DictionarySize > 0 {
+			parts = append(parts, barPart{ansiWhite, " · "}, barPart{ansiBlue, "D" + formatDictionarySize(meta.DictionarySize)})
+		}
+		return parts
 	}
-	return barParts(
+	parts := barParts(
 		ansiOrange, fmt.Sprintf("WPM ≥%.0f", meta.TargetWPM),
 		ansiPurple, fmt.Sprintf("ACC ≥%.0f", meta.MinAccuracy),
 		ansiCyan, fmt.Sprintf("WORDS %d", words),
 	)
+	if meta.DictionarySize > 0 {
+		parts = append(parts, barPart{ansiWhite, " · "}, barPart{ansiBlue, "DICT " + formatDictionarySize(meta.DictionarySize)})
+	}
+	return parts
+}
+
+func formatDictionarySize(size int) string {
+	if size < 1000 {
+		return strconv.Itoa(size)
+	}
+	if size%1000 == 0 {
+		return fmt.Sprintf("%dk", size/1000)
+	}
+	return fmt.Sprintf("%.1fk", float64(size)/1000)
 }
 
 func barParts(colorsAndText ...string) []barPart {
@@ -319,9 +339,6 @@ func waitForNextRound(in *os.File, out io.Writer, repeatNext, advanceNext string
 	reader := bufio.NewReader(in)
 	for {
 		fmt.Fprint(out, "\r\n")
-		if patternAvailable {
-			fmt.Fprintf(out, "Missed target letters: %s\r\n\r\n", strings.ToUpper(string(missedTargetLetters(result.Attempts))))
-		}
 		writeRoundChoicePrompt(out, repeatNext, advanceNext, passed, patternAvailable)
 		input, ok, err := readInput(reader)
 		if err != nil {

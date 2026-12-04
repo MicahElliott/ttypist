@@ -389,7 +389,7 @@ func TestSessionSummaryColorsWPMAndAccuracyLines(t *testing.T) {
 		finish time.Duration
 	}{
 		{word: "one", finish: 2 * time.Second},
-		{word: "bad", finish: 4 * time.Second},
+		{word: "twa", finish: 4 * time.Second},
 	} {
 		for _, r := range event.word {
 			if err := session.Apply(RuneInput(r), base.Add(event.finish-time.Second)); err != nil {
@@ -409,6 +409,22 @@ func TestSessionSummaryColorsWPMAndAccuracyLines(t *testing.T) {
 	}
 	if !strings.Contains(text, "Acc: "+ansiRed+"50%"+ansiReset) {
 		t.Fatalf("summary accuracy = %q, want red metric", text)
+	}
+	if !strings.Contains(text, "problem letters: "+ansiRed+"O"+ansiReset) {
+		t.Fatalf("summary problem letters = %q, want red letter", text)
+	}
+}
+
+func TestRoundStatusColorsOutcome(t *testing.T) {
+	var output bytes.Buffer
+	printRoundStatus(&output, true)
+	printRoundStatus(&output, false)
+	text := output.String()
+	if !strings.Contains(text, "Status: "+ansiGreen+"CONGRATS"+ansiReset+", advancement recommended!") {
+		t.Fatalf("passing status = %q, want green success status", text)
+	}
+	if !strings.Contains(text, "Status: "+ansiRed+"SORRY"+ansiReset+", repeat recommended.") {
+		t.Fatalf("failing status = %q, want red failure status", text)
 	}
 }
 

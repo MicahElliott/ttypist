@@ -471,12 +471,20 @@ func runCommandAction(in *os.File, out io.Writer, activity string, resolve targe
 		if err != nil {
 			return cli.Exit(err, 1)
 		}
+		dictionarySize := 0
+		if options.inputPath == "" && len(command.Args().Slice()) == 0 {
+			dictionarySize, err = dictionaryEntryCount(options)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+		}
 		config := interactiveConfig(options, activity)
 		meta := roundMetadata{
-			Activity:    activity,
-			Attempt:     1,
-			TargetWPM:   options.minWPM,
-			MinAccuracy: options.minAccuracy,
+			Activity:       activity,
+			Attempt:        1,
+			TargetWPM:      options.minWPM,
+			MinAccuracy:    options.minAccuracy,
+			DictionarySize: dictionarySize,
 		}
 		result, err := runTrainingRound(targets, config, meta, in, out)
 		if config.OfferLetterPatterns && (err == nil || errors.Is(err, ErrThresholdNotMet) || errors.Is(err, ErrRoundAborted)) {

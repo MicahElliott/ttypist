@@ -18,7 +18,7 @@ func offerLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundRes
 		return nil
 	}
 
-	fmt.Fprintf(out, "\r\nMissed target letters: %s\r\n", strings.ToUpper(string(letters)))
+	fmt.Fprint(out, "\r\n")
 	fmt.Fprint(out, "Press <P> for a letter-pattern drill, or <ENTER> to continue.\r\n")
 	choice, err := readLetterPatternChoice(in)
 	if err != nil || choice != 'p' {
@@ -49,11 +49,12 @@ func runLetterPatternRound(in *os.File, out io.Writer, result TrainingRoundResul
 	patternConfig.Selection.Pattern = patternText
 	patternConfig.Selection.Seed = retrySeed(config.Selection.Seed, 1)
 	patternMeta := roundMetadata{
-		Activity:    "patterns",
-		Attempt:     1,
-		Detail:      "LETTERS " + strings.ToUpper(string(letters)),
-		TargetWPM:   meta.TargetWPM,
-		MinAccuracy: meta.MinAccuracy,
+		Activity:       "patterns",
+		Attempt:        1,
+		Detail:         "LETTERS " + strings.ToUpper(string(letters)),
+		TargetWPM:      meta.TargetWPM,
+		MinAccuracy:    meta.MinAccuracy,
+		DictionarySize: meta.DictionarySize,
 	}
 	_, patternErr := runTrainingRound(targets, patternConfig, patternMeta, in, out)
 	if errors.Is(patternErr, ErrThresholdNotMet) || errors.Is(patternErr, ErrRoundAborted) {

@@ -167,10 +167,15 @@ with wrong words shown as target/entered, for example:
 Wrong / slow:
 ✗ did/didi   ✗~ will/ewill(.8)   ~ year(.4)
 
-Test of 50 words took 40 seconds.
+Test of 50 words took 40 seconds; problem letters: PLM
 WPM: 73.7 (raw: 79.2)
 Acc: 94% (47/50)
+Status: SORRY, repeat recommended.
 ```
+
+Problem letters are shown on the timed summary line in red when a single
+letter substitution can be identified. The status line follows the accuracy
+line and is green for a passing round or red when repetition is recommended.
 
 When timing crosses the configured slow-word threshold, the `Wrong / slow`
 section includes each affected word and its elapsed seconds. Extra slow words

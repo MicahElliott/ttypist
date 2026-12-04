@@ -38,6 +38,27 @@ func TestRoundBarUsesWhiteSeparators(t *testing.T) {
 	}
 }
 
+func TestRoundBarShowsDictionarySize(t *testing.T) {
+	meta := roundMetadata{TargetWPM: 55, MinAccuracy: 92, DictionarySize: 5000}
+	parts := rightBarParts(meta, 30, false)
+	if got := barGroupText(parts); !strings.Contains(got, "DICT 5k") {
+		t.Fatalf("right bar = %q, want dictionary size", got)
+	}
+	for _, part := range parts {
+		if strings.Contains(part.text, "DICT") && part.color != ansiBlue {
+			t.Fatalf("dictionary part = %+v, want blue", part)
+		}
+	}
+}
+
+func TestFormatDictionarySize(t *testing.T) {
+	for size, want := range map[int]string{999: "999", 5000: "5k", 10000: "10k", 12500: "12.5k"} {
+		if got := formatDictionarySize(size); got != want {
+			t.Fatalf("formatDictionarySize(%d) = %q, want %q", size, got, want)
+		}
+	}
+}
+
 func TestRoundChoicePromptColorsLetterActions(t *testing.T) {
 	var output bytes.Buffer
 	writeRoundChoicePrompt(&output, "level", "level", false, true)

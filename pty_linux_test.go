@@ -174,10 +174,10 @@ func TestPTYOffersMissedLetterPatternRound(t *testing.T) {
 	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "han ")
+	pty.waitFor(t, "problem letters:")
 	pty.waitFor(t, "Type these review words")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Practice: 0 words, 0 correct.")
-	pty.waitFor(t, "Missed target letters: M")
 	pty.waitFor(t, "Press <P> for a letter-pattern drill")
 	pty.write(t, "p")
 	pty.waitFor(t, "PATTERNS")
@@ -204,7 +204,8 @@ func TestPTYCanAdvancePastFailedWorkupBand(t *testing.T) {
 	pty.waitFor(t, "BAND 2-3")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "x ")
-	pty.waitFor(t, "SORRY.")
+	pty.waitFor(t, "Status: ")
+	pty.waitFor(t, "SORRY")
 	pty.waitFor(t, "Type these review words")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Press a letter for")
@@ -223,7 +224,7 @@ func TestPTYCanAdvancePastFailedWorkupBand(t *testing.T) {
 	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
 		t.Fatalf("advance past failed band output = %q, want restored terminal marker", output)
 	}
-	if sorryAt, reviewAt := strings.Index(output, "SORRY."), strings.Index(output, "Type these review words"); sorryAt < 0 || reviewAt < 0 || sorryAt > reviewAt {
+	if sorryAt, reviewAt := strings.Index(output, "SORRY"), strings.Index(output, "Type these review words"); sorryAt < 0 || reviewAt < 0 || sorryAt > reviewAt {
 		t.Fatalf("failed round output order = %q, want SORRY before review", output)
 	}
 }
@@ -242,7 +243,8 @@ func TestPTYEnterAbortsOnlyCurrentWorkupRound(t *testing.T) {
 	pty.write(t, "x ")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Interrupted test of 1 words")
-	pty.waitFor(t, "SORRY.")
+	pty.waitFor(t, "Status: ")
+	pty.waitFor(t, "SORRY")
 	pty.waitFor(t, "Type these review words")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Press a letter for")
