@@ -37,6 +37,7 @@ var errInputClosed = errors.New("input closed")
 var ErrThresholdNotMet = errors.New("completion threshold not met")
 var ErrSessionInterrupted = errors.New("session interrupted")
 var ErrRoundAborted = errors.New("round aborted")
+var ErrReturnToTraining = errors.New("return to training")
 
 const (
 	practiceSlowWeight       = 1

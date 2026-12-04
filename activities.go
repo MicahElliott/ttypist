@@ -209,18 +209,34 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 		for index := start; index < len(keybrProgression); index++ {
 			newLetter := rune(keybrProgression[index])
 			letters += string(newLetter)
+			patternText := keybrPattern(letters, newLetter)
+			pattern, err := regexp.Compile(patternText)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+			levelOptions := options
+			levelOptions.pattern = pattern
+			levelOptions.patternText = patternText
+			availableWords, err := dictionaryMatchCount(levelOptions)
+			if err != nil {
+				return cli.Exit(err, 1)
+			}
+			levelWordCount := options.nwords
+			if availableWords < levelWordCount {
+				writeKeybrWordCountWarning(out, index+1, newLetter, letters, options.pool, levelWordCount, availableWords)
+				levelWordCount = availableWords
+			}
+			if levelWordCount == 0 {
+				continue
+			}
 			advanceAnyway := false
 			var result TrainingRoundResult
 			var meta roundMetadata
 			var config InteractiveConfig
 			for retry := 0; ; retry++ {
 				levelOptions := options
+				levelOptions.nwords = levelWordCount
 				levelOptions.seed = retrySeed(options.seed, retry)
-				patternText := keybrPattern(letters, newLetter)
-				pattern, err := regexp.Compile(patternText)
-				if err != nil {
-					return cli.Exit(err, 1)
-				}
 				levelOptions.pattern = pattern
 				levelOptions.patternText = patternText
 				targets, err := resolveTargets(levelOptions, nil)
@@ -397,6 +413,38 @@ func dictionaryEntryCount(options cliOptions) (int, error) {
 		return 0, err
 	}
 	return len(dictionary.Entries()), nil
+}
+
+func dictionaryMatchCount(options cliOptions) (int, error) {
+	dictionary, err := loadDictionary(options)
+	if err != nil {
+		return 0, err
+	}
+	poolStart, poolEnd, err := parsePool(options.pool)
+	if err != nil {
+		return 0, err
+	}
+	return dictionary.CountMatches(SelectionConfig{
+		PoolStart:     poolStart,
+		PoolEnd:       poolEnd,
+		Pattern:       options.pattern,
+		ExcludedWords: options.excludedWords,
+	})
+}
+
+func writeKeybrWordCountWarning(out io.Writer, level int, newLetter rune, letters, pool string, requested, available int) {
+	if available == 0 {
+		fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but no dictionary words match. Skipping this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, keybrWordNoun(requested), pool, letters)
+		return
+	}
+	fmt.Fprintf(out, "\r\n%sWARNING%s: keybr level %d adds %q and requested %d %s from pool %s using only active letters [%s], but only %d dictionary %s match. Continuing with %d %s for this level.\r\n\r\n", ansiYellow, ansiReset, level, newLetter, requested, keybrWordNoun(requested), pool, letters, available, keybrWordNoun(available), available, keybrWordNoun(available))
+}
+
+func keybrWordNoun(count int) string {
+	if count == 1 {
+		return "word"
+	}
+	return "words"
 }
 
 func resolveLongestTargets(options cliOptions, positional []string) ([]string, error) {

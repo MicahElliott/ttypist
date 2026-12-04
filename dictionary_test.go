@@ -71,6 +71,24 @@ func TestDictionarySelectionRejectsInsufficientMatches(t *testing.T) {
 	}
 }
 
+func TestDictionaryCountMatchesUsesSelectionFilters(t *testing.T) {
+	dictionary, err := ParseDictionary(strings.NewReader("1\t1\tone\n2\t1\ttwo\n3\t1\tthree\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, err := dictionary.CountMatches(SelectionConfig{
+		PoolStart: 1,
+		PoolEnd:   3,
+		Pattern:   regexp.MustCompile(`^t`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("matching count = %d, want 2", count)
+	}
+}
+
 func TestDictionarySelectionExcludesWordsBeforeCountingMatches(t *testing.T) {
 	dictionary, err := ParseDictionary(strings.NewReader("1\t1\tone\n2\t1\ttwo\n3\t1\tthree\n"))
 	if err != nil {

@@ -132,6 +132,39 @@ func (d Dictionary) Select(config SelectionConfig) ([]string, error) {
 		return []string{}, nil
 	}
 
+	candidates, err := d.matchingWords(config)
+	if err != nil {
+		return nil, err
+	}
+	if config.Count > len(candidates) {
+		return nil, fmt.Errorf("%w: requested %d, found %d", ErrNotEnoughWords, config.Count, len(candidates))
+	}
+
+	rand.New(rand.NewSource(config.Seed)).Shuffle(len(candidates), func(i, j int) {
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	})
+	return append([]string(nil), candidates[:config.Count]...), nil
+}
+
+func (d Dictionary) CountMatches(config SelectionConfig) (int, error) {
+	candidates, err := d.matchingWords(config)
+	if err != nil {
+		return 0, err
+	}
+	return len(candidates), nil
+}
+
+func (d Dictionary) matchingWords(config SelectionConfig) ([]string, error) {
+	if config.PoolStart <= 0 {
+		config.PoolStart = 1
+	}
+	if config.PoolEnd <= 0 {
+		config.PoolEnd = maxRank(d.entries)
+	}
+	if config.PoolStart > config.PoolEnd {
+		return nil, fmt.Errorf("%w: %d-%d", ErrInvalidPool, config.PoolStart, config.PoolEnd)
+	}
+
 	candidates := make([]string, 0)
 	excluded := excludedWordSet(config.ExcludedWords)
 	for _, entry := range d.entries {
@@ -146,14 +179,7 @@ func (d Dictionary) Select(config SelectionConfig) ([]string, error) {
 		}
 		candidates = append(candidates, entry.Word)
 	}
-	if config.Count > len(candidates) {
-		return nil, fmt.Errorf("%w: requested %d, found %d", ErrNotEnoughWords, config.Count, len(candidates))
-	}
-
-	rand.New(rand.NewSource(config.Seed)).Shuffle(len(candidates), func(i, j int) {
-		candidates[i], candidates[j] = candidates[j], candidates[i]
-	})
-	return append([]string(nil), candidates[:config.Count]...), nil
+	return candidates, nil
 }
 
 func excludedWordSet(words []string) map[string]struct{} {

@@ -371,13 +371,21 @@ func activityCommand(in *os.File, name string, aliases []string, usage string, d
 
 func activityAction(in *os.File, name string, action cli.ActionFunc) cli.ActionFunc {
 	return func(ctx context.Context, command *cli.Command) error {
-		if err := showActivityStartup(in, command.Root().Writer, name); err != nil {
-			if errors.Is(err, ErrSessionInterrupted) {
-				return nil
+		for {
+			if err := showActivityStartup(in, command.Root().Writer, name); err != nil {
+				if errors.Is(err, ErrSessionInterrupted) {
+					return nil
+				}
+				return err
 			}
-			return err
+			if err := action(ctx, command); err != nil {
+				if errors.Is(err, ErrReturnToTraining) {
+					continue
+				}
+				return err
+			}
+			return nil
 		}
-		return action(ctx, command)
 	}
 }
 

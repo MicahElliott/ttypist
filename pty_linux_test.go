@@ -58,7 +58,7 @@ func TestPTYCompletionAdvancesPromptAndRestoresTerminal(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "five ")
 	pty.waitFor(t, "Test of 5 words")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -81,7 +81,7 @@ func TestPTYTypeSubcommandCompletesAndRestoresTerminal(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "one ")
 	pty.waitFor(t, "Test of 1 words")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -100,7 +100,7 @@ func TestPTYFinalScreenOffersStats(t *testing.T) {
 	pty.begin(t)
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "one ")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "s")
 	pty.waitFor(t, "STATS")
 	pty.waitFor(t, "Press <ENTER> to return")
@@ -117,6 +117,31 @@ func TestPTYFinalScreenOffersStats(t *testing.T) {
 	}
 }
 
+func TestPTYFinalScreenReturnsToTraining(t *testing.T) {
+	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "one ")
+	pty.waitFor(t, "Press <T> to return to training")
+	pty.write(t, "t")
+	pty.waitFor(t, "Press <ENTER> to begin test")
+	pty.write(t, "\r")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "one ")
+	pty.waitFor(t, "Press <T> to return to training")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("return-to-training process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("return-to-training output = %q, want restored terminal marker", output)
+	}
+}
+
 func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	pty := startPTY(t, "--min-wpm", "0", "--min-accuracy", "0", "one", "two")
 	defer pty.close()
@@ -125,7 +150,7 @@ func TestPTYCtrlCRestoresTerminal(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -151,7 +176,7 @@ func TestPTYPracticeWaitsForExplicitFinish(t *testing.T) {
 	pty.write(t, "one one ")
 	pty.write(t, "\r")
 	pty.waitFor(t, "Practice: 2 words, 2 correct.")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -184,7 +209,7 @@ func TestPTYOffersMissedLetterPatternRound(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "man ")
 	pty.waitFor(t, "Test of 1 words")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -214,7 +239,7 @@ func TestPTYCanAdvancePastFailedWorkupBand(t *testing.T) {
 	pty.waitFor(t, "BAND 4-5")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -271,7 +296,7 @@ func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()
@@ -280,6 +305,36 @@ func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
 	}
 	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
 		t.Fatalf("keybr gibberish output = %q, want restored terminal marker", output)
+	}
+}
+
+func TestPTYKeybrWarnsAndUsesAvailableWords(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	if err := os.WriteFile(dictionary, []byte("1\t1\tzoo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pty := startPTY(t, "keybr", "--dict", dictionary, "--start-level", "15", "--nwords", "2", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "WARNING")
+	pty.waitFor(t, "keybr level 16 adds 'z'")
+	pty.waitFor(t, "only 1 dictionary word match")
+	pty.waitFor(t, "Continuing with 1 word")
+	pty.waitFor(t, "LEVEL 16")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "zoo ")
+	pty.waitFor(t, "Press a letter for")
+	pty.write(t, "q")
+	pty.waitFor(t, "TRAINING SUMMARY")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("keybr shortfall process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("keybr shortfall output = %q, want restored terminal marker", output)
 	}
 }
 
@@ -292,7 +347,7 @@ func TestPTYDrillStartsAndRestoresTerminal(t *testing.T) {
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
-	pty.waitFor(t, "Press <ENTER> to leave")
+	pty.waitFor(t, "Press <T> to return to training")
 	pty.write(t, "\r")
 
 	output, err := pty.finish()

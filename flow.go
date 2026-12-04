@@ -407,7 +407,7 @@ func showTrainingEnd(in *os.File, out io.Writer, summary trainingSummary) error 
 		clearScreen(out)
 		fmt.Fprintf(out, "%s%s%s\r\n\r\n", ansiBold, ansiCyan, "TRAINING SUMMARY"+ansiReset)
 		renderTrainingSummary(out, summary)
-		fmt.Fprint(out, "\r\nPress <ENTER> to leave, <S> for stats, <CTRL-C> to exit.\r\n")
+		fmt.Fprint(out, "\r\nPress <T> to return to training, <S> for stats, <ENTER> to leave.\r\n")
 
 		oldState, err := term.MakeRaw(int(in.Fd()))
 		if err != nil {
@@ -432,14 +432,22 @@ func showTrainingEnd(in *os.File, out io.Writer, summary trainingSummary) error 
 				choice = '\r'
 				break
 			}
-			if input.Kind == InputRune && (input.Rune == 's' || input.Rune == 'S') {
-				choice = input.Rune
-				break
+			if input.Kind == InputRune {
+				switch input.Rune {
+				case 't', 'T', 's', 'S':
+					choice = input.Rune
+				}
+				if choice != 0 {
+					break
+				}
 			}
 		}
 		term.Restore(int(in.Fd()), oldState)
 		if choice == '\r' {
 			return nil
+		}
+		if choice == 't' || choice == 'T' {
+			return ErrReturnToTraining
 		}
 		if err := showStatsScreen(in, out); err != nil {
 			if errors.Is(err, ErrSessionInterrupted) {

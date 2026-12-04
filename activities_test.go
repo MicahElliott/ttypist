@@ -77,6 +77,24 @@ func TestKeybrPatternUsesOnlyActiveLettersAndNewLetter(t *testing.T) {
 	}
 }
 
+func TestWriteKeybrWordCountWarningDescribesFallback(t *testing.T) {
+	var output bytes.Buffer
+	writeKeybrWordCountWarning(&output, 20, 'z', "eniarltsoudyckbwfz", "1-10000", 50, 45)
+	text := output.String()
+	for _, want := range []string{
+		"WARNING",
+		"keybr level 20 adds 'z'",
+		"requested 50 words from pool 1-10000",
+		"active letters [eniarltsoudyckbwfz]",
+		"only 45 dictionary words match",
+		"Continuing with 45 words",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("warning = %q, want %q", text, want)
+		}
+	}
+}
+
 func TestRetrySeedChangesRepeatably(t *testing.T) {
 	first := retrySeed(1234, 0)
 	second := retrySeed(1234, 1)
