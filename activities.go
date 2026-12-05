@@ -17,6 +17,7 @@ import (
 
 const (
 	magicPattern        = `(print|word|tt|cc|con|tion|ment|able|ject|ould|ight|between|back|give|home|however|record|have)`
+	patternsDefaultPool = "1-1000"
 	longestPool         = "1-1000"
 	workupDefaultEnd    = 1000
 	workupDefaultBand   = 100
@@ -66,6 +67,7 @@ func interactiveConfig(options cliOptions, activity string) InteractiveConfig {
 
 func patternsCommand(in *os.File, out io.Writer) *cli.Command {
 	defaults := defaultCLIOptions()
+	defaults.pool = patternsDefaultPool
 	defaults.patternText = magicPattern
 	return activityCommand(
 		in, "patterns", []string{"magic"}, "practice keyboard patterns", defaults, "[words...]", nil,
@@ -194,17 +196,18 @@ func keybrCommand(in *os.File, out io.Writer) *cli.Command {
 	defaults := defaultCLIOptions()
 	defaults.pool = "1-10000"
 	extraFlags := []cli.Flag{
-		&cli.IntFlag{Name: "start-level", Value: 0, Usage: "letter progression index to start from", Sources: cli.EnvVars("TTYP_START_LEVEL")},
+		&cli.IntFlag{Name: "start-level", Value: 1, Usage: "first keybr level to run", Sources: cli.EnvVars("TTYP_START_LEVEL")},
 	}
 	action := func(_ context.Context, command *cli.Command) error {
 		options, err := cliOptionsFromCommand(command)
 		if err != nil {
 			return cli.Exit(err, 2)
 		}
-		start := command.Int("start-level")
-		if start < 0 || start >= len(keybrProgression) {
-			return cli.Exit(fmt.Errorf("--start-level must be between 0 and %d", len(keybrProgression)-1), 2)
+		startLevel := command.Int("start-level")
+		if startLevel < 1 || startLevel > len(keybrProgression) {
+			return cli.Exit(fmt.Errorf("--start-level must be between 1 and %d", len(keybrProgression)), 2)
 		}
+		start := startLevel - 1
 		if options.inputPath != "" || len(command.Args().Slice()) > 0 {
 			return cli.Exit(errors.New("keybr accepts dictionary options but no --input or positional words"), 1)
 		}

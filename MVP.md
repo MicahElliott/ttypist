@@ -326,8 +326,8 @@ shorthand for it, and `run` is retained as a compatibility alias:
 ./ttypist workup --start-level 1 --end-level 1000
 ./ttypist drill --letters et --stage 1
 ./ttypist drill --letters eta --stage 2
-./ttypist keybr --start-level 0
-./ttypist keybr --gibberish --start-level 0
+./ttypist keybr --start-level 1
+./ttypist keybr --gibberish --start-level 1
 ./ttypist stats --activity keybr
 ```
 

@@ -146,7 +146,12 @@ func TestPTYFinalScreenReturnsToTraining(t *testing.T) {
 func TestPTYPatternsWarnsAndUsesAvailableWords(t *testing.T) {
 	dictionary := t.TempDir() + "/words.txt"
 	words := []string{"print", "printer", "word", "content", "moment", "stable", "project", "could", "between", "however"}
-	if err := os.WriteFile(dictionary, []byte(strings.Join(words, "\n")+"\n"), 0600); err != nil {
+	entries := make([]string, 0, len(words)+1)
+	for index, word := range words {
+		entries = append(entries, fmt.Sprintf("%d\t1\t%s", index+1, word))
+	}
+	entries = append(entries, "300\t1\trecord")
+	if err := os.WriteFile(dictionary, []byte(strings.Join(entries, "\n")+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	pty := startPTY(t, "patterns", "--dict", dictionary, "--nwords", "50", "--min-wpm", "0", "--min-accuracy", "0")
@@ -155,9 +160,9 @@ func TestPTYPatternsWarnsAndUsesAvailableWords(t *testing.T) {
 	pty.begin(t)
 	pty.waitFor(t, "WARNING")
 	pty.waitFor(t, "patterns requested 50 words")
-	pty.waitFor(t, "only 10 dictionary words match")
-	pty.waitFor(t, "Continuing with 10 words")
-	pty.waitFor(t, "WORDS 10")
+	pty.waitFor(t, "only 11 dictionary words match")
+	pty.waitFor(t, "Continuing with 11 words")
+	pty.waitFor(t, "WORDS 11")
 	pty.waitFor(t, "\r\n> ")
 	pty.write(t, "\x03")
 	pty.waitFor(t, "Interrupted test")
@@ -384,7 +389,7 @@ func TestPTYEnterAbortsOnlyCurrentWorkupRound(t *testing.T) {
 }
 
 func TestPTYKeybrGibberishStartsAndRestoresTerminal(t *testing.T) {
-	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "0", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
+	pty := startPTY(t, "keybr", "--gibberish", "--start-level", "1", "--nwords", "3", "--seed", "1234", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()
 
 	pty.waitFor(t, "╻┏ ┏━╸")
@@ -410,7 +415,7 @@ func TestPTYKeybrWarnsAndUsesAvailableWords(t *testing.T) {
 	if err := os.WriteFile(dictionary, []byte("1\t1\tzoo\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	pty := startPTY(t, "keybr", "--dict", dictionary, "--start-level", "15", "--nwords", "2", "--min-wpm", "0", "--min-accuracy", "0")
+	pty := startPTY(t, "keybr", "--dict", dictionary, "--start-level", "16", "--nwords", "2", "--min-wpm", "0", "--min-accuracy", "0")
 	defer pty.close()
 
 	pty.begin(t)
@@ -432,6 +437,31 @@ func TestPTYKeybrWarnsAndUsesAvailableWords(t *testing.T) {
 	}
 	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
 		t.Fatalf("keybr shortfall output = %q, want restored terminal marker", output)
+	}
+}
+
+func TestPTYKeybrStartLevelIsOneBased(t *testing.T) {
+	dictionary := t.TempDir() + "/words.txt"
+	if err := os.WriteFile(dictionary, []byte("1\t1\tpup\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pty := startPTY(t, "keybr", "--dict", dictionary, "--start-level", "10", "--nwords", "1", "--min-wpm", "0", "--min-accuracy", "0")
+	defer pty.close()
+
+	pty.begin(t)
+	pty.waitFor(t, "LEVEL 10")
+	pty.waitFor(t, "\r\n> ")
+	pty.write(t, "\x03")
+	pty.waitFor(t, "Interrupted test")
+	pty.waitFor(t, "TRAINING SUMMARY")
+	pty.write(t, "\r")
+
+	output, err := pty.finish()
+	if err != nil {
+		t.Fatalf("keybr start-level process = %v; output = %q", err, output)
+	}
+	if !strings.Contains(output, "PTY_TERMINAL_RESTORED") {
+		t.Fatalf("keybr start-level output = %q, want restored terminal marker", output)
 	}
 }
 
